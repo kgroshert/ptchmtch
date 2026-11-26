@@ -52,6 +52,9 @@ import { Score, type NoteEvent, type Track } from "./score";
 import { oscillates } from "./vibrato";
 import { PitchTrainer } from "./trainer";
 import { EXERCISES, KEYS, generateExercise, type ExerciseId } from "./exercises";
+import { loadProfile, rangeText, voiceRange } from "./voice";
+import { GATE_MAX_DB, noiseGate } from "./voice-analysis";
+import { VoiceSetup } from "./voice-setup";
 import { EchoTrainer } from "./echo";
 import { SupportTrainer } from "./support";
 
@@ -486,6 +489,11 @@ function onSample(s: PitchSample): void {
   calLevels?.push(s.level);
   $("level").style.width = `${Math.min(100, s.level * 400)}%`;
   showLive(s.midi);
+  // While the voice setup listens, the samples are its alone.
+  if (voiceSetup.listening) {
+    voiceSetup.push(s);
+    return;
+  }
   trainer.push(s);
   echo.push(s);
   support.push(s);
@@ -592,10 +600,6 @@ function applyDetection(): void {
 }
 
 const toDb = (rms: number) => Math.round(20 * Math.log10(Math.max(1e-6, rms)));
-/** The threshold sits this far above the room's noise; it stays within these limits. */
-const CAL_MARGIN_DB = 10;
-const CAL_MIN_DB = -75;
-const CAL_MAX_DB = -30;
 
 function showMicGate(): void {
   $("micGateSummary").textContent = `Pitch from ${toDb(prefs.micGate)} dB${prefs.micGate === DEFAULTS.micGate ? " (default)" : " (calibrated)"}`;
@@ -603,7 +607,7 @@ function showMicGate(): void {
 
 /**
  * Measures the room's quiet for 2 s and sets the pitch threshold a little above it: the loudest
- * tenth of the noise plus CAL_MARGIN_DB. Each device keeps its own (prefs live in this browser).
+ * tenth of the noise plus GATE_MARGIN_DB. Each device keeps its own (prefs live in this browser).
  */
 async function calibrateMic(): Promise<void> {
   const status = $("micCalStatus");
@@ -613,24 +617,29 @@ async function calibrateMic(): Promise<void> {
   status.textContent = "Stay quiet for 2 seconds…";
   calLevels = [];
   await new Promise((r) => setTimeout(r, 2000));
-  const levels = calLevels.sort((a, b) => a - b);
+  const g = noiseGate(calLevels.map(toDb));
   calLevels = null;
   btn.disabled = false;
-  if (levels.length < 20) {
+  if (!g) {
     status.textContent = "Couldn't measure: is the microphone on?";
     return;
   }
-  const noise = levels[Math.floor(levels.length * 0.9)];
-  const db = Math.min(CAL_MAX_DB, Math.max(CAL_MIN_DB, toDb(noise) + CAL_MARGIN_DB));
+  const db = g.gateDb;
   prefs.micGate = 10 ** (db / 20);
   savePrefs();
   applyDetection();
   showMicGate();
-  status.textContent = `Room noise ${toDb(noise)} dB, so pitch is now detected from ${db} dB up.${db === CAL_MAX_DB ? " That's a noisy room: quiet singing may not show a pitch." : ""} Check it under Pitch detection (Change…): the input level is shown while you sing.`;
+  status.textContent = `Room noise ${Math.round(g.noiseDb)} dB, so pitch is now detected from ${db} dB up.${db === GATE_MAX_DB ? " That's a noisy room: quiet singing may not show a pitch." : ""} Check it under Pitch detection (Change…): the input level is shown while you sing.`;
+}
+
+function showVoiceSummary(): void {
+  const p = loadProfile();
+  $("voiceSummary").textContent = p ? `My voice: ${rangeText(voiceRange("mine", p).low, voiceRange("mine", p).high)}` : "Not set up";
 }
 
 function bindDetection(): void {
   showMicGate();
+  showVoiceSummary();
   $("micCalibrate").addEventListener("click", () => void calibrateMic());
   $("micGateReset").addEventListener("click", () => {
     prefs.micGate = DEFAULTS.micGate;
@@ -1448,7 +1457,7 @@ function bindPracticeMenu(): void {
       await loadScore(await res.text(), "sample");
       return;
     }
-    const g = generateExercise(exSel.value as ExerciseId, +keySel.value);
+    const g = generateExercise(exSel.value as ExerciseId, +keySel.value, loadProfile() ? voiceRange("mine") : null);
     await loadScore(g.xml, g.title);
     // Open on the part chosen last time for an exercise.
     try {
@@ -1625,6 +1634,10 @@ function bindControls(): void {
     showLatency();
     savePrefs();
   });
+  $("voiceSetupBtn").addEventListener("click", () => {
+    dlg.close();
+    openVoiceSetup();
+  });
   $("calibrateBtn").addEventListener("click", () => {
     stop();
     dlg.close();
@@ -1721,6 +1734,42 @@ const calibration = new Calibration($<HTMLDialogElement>("calibration"), {
   },
 });
 
+const voiceSetup = new VoiceSetup($<HTMLDialogElement>("voiceSetup"), {
+  mic: ensureMic,
+  micWasOn: () => !!tracker?.active,
+  micOff: () => {
+    if (tracker?.active) void toggleMic();
+  },
+  savedGateDb: () => toDb(prefs.micGate),
+  setTrackerGate: (db) => {
+    if (tracker) tracker.gate = 10 ** (db / 20);
+  },
+  saveGate: (db) => {
+    prefs.micGate = 10 ** (db / 20);
+    savePrefs();
+    applyDetection();
+    showMicGate();
+  },
+  onSaved: () => {
+    // The next generated exercise opens on the "My voice" part.
+    try {
+      const saved = JSON.parse(localStorage.getItem(EX_KEY) || "{}");
+      localStorage.setItem(EX_KEY, JSON.stringify({ ...saved, part: "My voice" }));
+    } catch {
+      /* not remembered */
+    }
+    showVoiceSummary();
+  },
+});
+
+/** Opens the voice setup with nothing else playing or listening. */
+function openVoiceSetup(): void {
+  stop();
+  echo.halt();
+  support.halt();
+  voiceSetup.open();
+}
+
 function showLatency(): void {
   const auto = Math.round(reportedLatencyMs());
   $("latencyOut").textContent = `${prefs.latencyMs >= 0 ? "+" : ""}${prefs.latencyMs} ms`;
@@ -1795,4 +1844,11 @@ bindControls();
 refresh();
 updateSummary();
 
-if (import.meta.env.DEV) Object.assign(window, { __app: { score, roll, calibration, echo, support, get player() { return player; } } });
+// First start: offer the voice setup (it asks for the microphone only once Start is pressed).
+try {
+  if (!loadProfile() && !localStorage.getItem("ptchmtch.setupSeen")) openVoiceSetup();
+} catch {
+  /* no storage: not offered */
+}
+
+if (import.meta.env.DEV) Object.assign(window, { __app: { score, roll, calibration, voiceSetup, echo, support, get player() { return player; } } });

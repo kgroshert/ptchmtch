@@ -199,11 +199,19 @@ const degreeOf = (st: Required<Pick<Step, "scale" | "deg">>): { semis: number; f
  * the voice's range, staying within the range where possible.
  */
 export function tonicFor(voice: VoiceType, keyPc: number, lo = 0, hi = 12): number {
-  const v = VOICES.find((x) => x.id === voice)!;
-  const centre = (v.low + v.high) / 2 - (lo + hi) / 2;
+  return tonicInRange({ ...VOICES.find((x) => x.id === voice)!, spill: 2 }, keyPc, lo, hi);
+}
+
+/**
+ * The tonic placed so the exercise (spanning `lo`–`hi` semitones above it) sits in the middle of
+ * `r`. Going up to `r.spill` semitones past either end costs nothing (the fixed types' ranges are
+ * comfortable ones, so a little past is fine; a measured voice has its margin built in already).
+ */
+export function tonicInRange(r: { low: number; high: number; spill: number }, keyPc: number, lo = 0, hi = 12): number {
+  const centre = (r.low + r.high) / 2 - (lo + hi) / 2;
   // How far the exercise leaves the range; going too low counts double (low notes simply don't
   // sound, high ones can still be sung in head voice).
-  const overflow = (m: number) => 2 * Math.max(0, v.low - 2 - (m + lo)) + Math.max(0, m + hi - (v.high + 2));
+  const overflow = (m: number) => 2 * Math.max(0, r.low - r.spill - (m + lo)) + Math.max(0, m + hi - (r.high + r.spill));
   let best = -1;
   for (let m = keyPc; m < 100; m += 12) {
     if (best < 0) best = m;
@@ -411,8 +419,15 @@ ${parts.map((p, i) => `<part id="P${i + 1}">\n${p.measures}\n</part>`).join("\n"
 </score-partwise>`;
 }
 
-/** The exercise for every voice type (each in its own comfortable range, same key) plus piano. */
-export function generateExercise(id: ExerciseId, keyPc: number): GeneratedScore {
+/**
+ * The exercise for every voice type (each in its own comfortable range, same key) plus piano;
+ * with `mine` (the singer's measured voice), a "My voice" part comes first.
+ */
+export function generateExercise(
+  id: ExerciseId,
+  keyPc: number,
+  mine: { low: number; high: number; spill: number; clef: VoiceType } | null = null,
+): GeneratedScore {
   const ex = EXERCISES.find((e) => e.id === id)!;
   const s = settingFor(keyPc, ex.mode, ex.tempo);
   const steps = ex.steps();
@@ -438,6 +453,7 @@ export function generateExercise(id: ExerciseId, keyPc: number): GeneratedScore 
   const lo = Math.min(...semis);
   const hi = Math.max(...semis);
   const xml = scoreXml(title, [
+    ...(mine ? [{ name: "My voice", measures: melodyXml(bars, s, clefOf(mine.clef), tonicInRange(mine, keyPc, lo, hi)) }] : []),
     ...VOICES.map((v) => ({ name: v.label, measures: melodyXml(bars, s, clefOf(v.id), tonicFor(v.id, keyPc, lo, hi)) })),
     { name: "Piano", measures: pianoXml },
   ]);

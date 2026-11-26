@@ -420,6 +420,28 @@
       </div>
     </dialog>
 
+    <dialog id="voiceSetup" class="calibration voice-setup">
+      <h2>Set up your voice</h2>
+      <p id="vsStep" class="vs-step"></p>
+      <p id="vsText"></p>
+      <div id="vsLive" class="vs-live" hidden>
+        <div class="meter"><div id="vsLevel"></div></div>
+        <span id="vsNote" class="vs-note">—</span>
+      </div>
+      <canvas id="vsCanvas" hidden></canvas>
+      <p id="vsLowHigh" class="muted" hidden></p>
+      <p id="vsStatus" class="cal-status"></p>
+      <div class="actions">
+        <button id="vsCancel" class="btn ghost">Skip</button>
+        <span class="spacer"></span>
+        <button id="vsRetry" class="btn" hidden>Try again</button>
+        <button id="vsAgain" class="btn" hidden>Again</button>
+        <button id="vsDone" class="btn" hidden>Done</button>
+        <button id="vsStart" class="btn primary">Start</button>
+        <button id="vsSave" class="btn primary" hidden>Save</button>
+      </div>
+    </dialog>
+
     <dialog id="calibration" class="calibration">
       <h2>Latency calibration</h2>
       <p>
@@ -456,6 +478,14 @@
             <span id="detectSummary"></span>
             <button id="detectBtn" type="button" class="btn ghost small">Change…</button>
           </div>
+        </div>
+        <div class="stack">
+          Voice &amp; microphone
+          <div class="detect-row">
+            <span id="voiceSummary"></span>
+            <button id="voiceSetupBtn" type="button" class="btn ghost small" title="Sing for about a minute: sets the microphone threshold and measures your range">Set up…</button>
+          </div>
+          <span class="muted">Sets the microphone threshold and measures your range for “My voice” in the voice menus.</span>
         </div>
         <div class="stack">
           Microphone threshold

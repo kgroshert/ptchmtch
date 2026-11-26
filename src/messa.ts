@@ -1,8 +1,8 @@
 /** Messa di voce: the analysis of one swell (soft → loud → soft on one note). */
-import { VOICES } from "./exercises";
 import type { MessaSession } from "./history";
 import { midiName } from "./pitch";
 import type { DrawView, Note, SupportExercise, SupportPrefs } from "./support";
+import type { VoiceRange } from "./voice";
 import { analyseVibrato, type Vibrato } from "./vibrato";
 import { BUMP_DB, DEFAULT_GATE_DB, findLost, foldOctave, median, smoothDb, voicedSpan, type LostReason, type SupportFrame } from "./support-analysis";
 
@@ -180,10 +180,12 @@ export class MessaExercise implements SupportExercise {
   constructor(
     private prefs: SupportPrefs,
     private onSession: (s: MessaSession) => void,
+    /** The voice's range (the trainer keeps it steady while a round runs). */
+    private voice: () => VoiceRange,
   ) {}
 
   private get range() {
-    return VOICES.find((x) => x.id === this.prefs.voice)!;
+    return this.voice();
   }
 
   refMidi(): number {

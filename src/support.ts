@@ -7,7 +7,7 @@
  * Volume is relative (dB from the microphone's full scale, measured above the room's noise
  * floor), so it compares between rounds only at the same distance from the microphone.
  */
-import { VOICES, type VoiceType } from "./exercises";
+import { fillVoiceSelect, loadProfile, onProfileChange, voiceRange, type VoiceChoice } from "./voice";
 import { GlideExercise } from "./glide";
 import type { GlideSession, MessaSession } from "./history";
 import { MessaExercise } from "./messa";
@@ -34,7 +34,7 @@ export interface SupportHost {
 
 /** Saved settings, shared by reference with the exercises; the host saves them. */
 export interface SupportPrefs {
-  voice: VoiceType;
+  voice: VoiceChoice;
   /** Messa: semitones from the middle of the voice's range. */
   offset: number;
   /** Messa: length of the whole swell, seconds. */
@@ -106,8 +106,6 @@ export interface SupportExercise {
 const PREFS_KEY = "ptchmtch.messa";
 const LENGTHS = [6, 8, 10, 12, 15];
 
-export const voiceRange = (voice: VoiceType) => VOICES.find((x) => x.id === voice)!;
-
 export class SupportTrainer {
   private prefs: SupportPrefs = { voice: "alto", offset: 0, length: 10, exercise: "messa", interval: 4, glideOffset: 0 };
   private phase: Phase = "idle";
@@ -122,6 +120,9 @@ export class SupportTrainer {
   private raf = 0;
   private exercises: Record<ExerciseId, SupportExercise>;
   private ex: SupportExercise;
+  /** The measured voice as of the last round's start: a new one waits until no round runs. */
+  private profile = loadProfile();
+  private voicePending: boolean | null = null;
   onSession: (s: MessaSession) => void = () => {};
   onGlideSession: (s: GlideSession) => void = () => {};
   private $ = <T extends HTMLElement = HTMLElement>(id: string) => this.page.querySelector<T>(`#${id}`)!;
@@ -138,18 +139,21 @@ export class SupportTrainer {
     if (this.prefs.exercise !== "glide") this.prefs.exercise = "messa";
     if (this.prefs.interval !== 7) this.prefs.interval = 4;
     this.exercises = {
-      messa: new MessaExercise(this.prefs, (s) => this.onSession(s)),
-      glide: new GlideExercise(this.prefs, (s) => this.onGlideSession(s)),
+      messa: new MessaExercise(this.prefs, (s) => this.onSession(s), () => voiceRange(this.prefs.voice, this.profile)),
+      glide: new GlideExercise(this.prefs, (s) => this.onGlideSession(s), () => voiceRange(this.prefs.voice, this.profile)),
     };
     this.ex = this.exercises[this.prefs.exercise];
     const voiceSel = this.$<HTMLSelectElement>("mvVoice");
-    VOICES.forEach((v) => voiceSel.append(new Option(v.label, v.id)));
-    voiceSel.value = this.prefs.voice;
+    fillVoiceSelect(voiceSel, this.prefs.voice);
+    onProfileChange((adopt) => {
+      this.voicePending = adopt || !!this.voicePending;
+      if (this.phase === "idle" || this.phase === "result") this.applyVoice();
+    });
     const lenSel = this.$<HTMLSelectElement>("mvLength");
     LENGTHS.forEach((s) => lenSel.append(new Option(`${s} s`, String(s))));
     lenSel.value = String(this.prefs.length);
     voiceSel.addEventListener("change", () => {
-      this.prefs.voice = voiceSel.value as VoiceType;
+      this.prefs.voice = voiceSel.value as VoiceChoice;
       this.prefs.offset = 0;
       this.prefs.glideOffset = 0;
       this.changed();
@@ -237,6 +241,11 @@ export class SupportTrainer {
     if (!this.isOpen) return;
     this.stop();
     this.page.hidden = true;
+  }
+
+  /** Stops a running round (as Stop does), e.g. before the voice setup takes the microphone. */
+  halt(): void {
+    if (this.phase !== "idle" && this.phase !== "result") this.stop();
   }
 
   private changed(): void {
@@ -370,8 +379,24 @@ export class SupportTrainer {
 
   // --- display ---
 
+  /** Takes a newly measured voice (switching to it when the wizard saved it). */
+  private applyVoice(): void {
+    if (this.voicePending === null) return;
+    const adopt = this.voicePending;
+    this.voicePending = null;
+    this.profile = loadProfile();
+    if (adopt) {
+      this.prefs.voice = "mine";
+      this.prefs.offset = 0;
+      this.prefs.glideOffset = 0;
+    }
+    fillVoiceSelect(this.$<HTMLSelectElement>("mvVoice"), this.prefs.voice);
+    if (adopt || this.prefs.voice === "mine") this.changed();
+  }
+
   private setPhase(p: Phase): void {
     this.phase = p;
+    if (p === "idle" || p === "result") queueMicrotask(() => this.applyVoice());
     const text: Record<Phase, string> = {
       idle: "Press Start",
       ref: this.ex.startNotes().length > 1 ? "Your notes" : "Your note",

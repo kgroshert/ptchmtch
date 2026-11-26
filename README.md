@@ -11,11 +11,21 @@ npm run dev
 
 Open http://localhost:5173 in Chrome, Edge, Firefox or Safari. The browser only allows microphone access on `localhost` or over HTTPS.
 
+## Voice setup
+
+On first start the app offers to set up your voice and microphone, about a minute of singing (**Skip** if you'd rather not; **Settings → Voice & microphone: Set up…** runs it any time). It asks for the microphone only once you press **Start**:
+
+1. **Stay quiet for 2 seconds**: sets the microphone threshold, as **Calibrate…** in Settings does.
+2. **Hold a comfortable note**: checks that your singing shows a pitch. If it is clearly louder than the room but mostly without pitch (phone microphones often are), the threshold is lowered until it does; if your voice is barely above the room's noise it asks you to sing louder or come closer.
+3. **Slide down as low as is easy, then up as high as is easy**, at your own pace: this measures your range. Each end counts where your voice stayed for a fifth of a second, so a crack or a squeak doesn't stretch it, and octave errors from the tracker are folded back.
+
+The summary shows the range you sang and the one exercises use: two semitones in from each end, so phrases stay clear of your limits. **Save** stores both and switches every voice menu to **My voice (E3–C♯5)**: Echo, Syllables, Chords, Messa di voce, Glides, and a **My voice** part in generated practice scores. The five voice types stay in the menus. Save needs at least an octave after the margin. Latency isn't part of the setup: it only matters for singing along with a score, and on a phone speaker it can't be measured reliably (see Latency calibration).
+
 ## Using it
 
 The menu bar has three pages, **Score** (singing from a score: everything below), **Audiation** (the Echo trainer, with its Syllables and Chords modes) and **Support** (messa di voce and glides), plus **History** and **Settings**, which open over any page, and the **Microphone** toggle with a live level and pitch. The app reopens on the page you used last. History opens on the tab that fits the page: Echo, Syllables or Chords on Audiation, Messa di voce or Glides on Support (whichever exercise is open), the current score's run-throughs on Score.
 
-- **Open score…** (or drag a file onto the score area) loads `.musicxml`, `.xml` or compressed `.mxl`. **Practice scores ▾** generates an exercise in any key, written out for soprano, alto, tenor, baritone (A2–E4, between tenor and bass) and bass (each in the comfortable middle of its range) plus piano. Choose your voice under **Your part**; the app remembers it for the next exercise:
+- **Open score…** (or drag a file onto the score area) loads `.musicxml`, `.xml` or compressed `.mxl`. **Practice scores ▾** generates an exercise in any key, written out for soprano, alto, tenor, baritone (A2–E4, between tenor and bass) and bass (each in the comfortable middle of its range) plus piano, and a **My voice** part in your own range once you have set it up (see [Voice setup](#voice-setup)). Choose your voice under **Your part**; the app remembers it for the next exercise:
   - *Scales*: major, natural minor, harmonic minor and chromatic, one octave up, a half rest, and back down.
   - *Warm-ups*: the five-note scale (1-2-3-4-5-4-3-2-1) and arpeggios (1-3-5-8-5-3-1), major and minor, each sung twice.
   - *Triplets* (three notes to a beat): the five-note scale, stepping groups (1-2-3, 2-3-4 … up to the octave and back down), the arpeggio, the octave scale, and the 1.5-octave scale (up to the 5th above the octave and back; the final do is held over into the next beat).

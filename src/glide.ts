@@ -4,10 +4,10 @@
  * lines between where you actually started, turned and ended), stalls and jumps, whether the top
  * and the landing were in tune, and whether the volume (breath support) stayed level.
  */
-import { VOICES } from "./exercises";
 import type { GlideSession } from "./history";
 import { midiName } from "./pitch";
 import type { DrawView, Note, SupportExercise, SupportPrefs } from "./support";
+import type { VoiceRange } from "./voice";
 import { analyseVibrato, type Vibrato } from "./vibrato";
 import { BUMP_DB, DEFAULT_GATE_DB, findLost, foldOctave, median, smoothDb, voicedSpan, type LostReason, type SupportFrame } from "./support-analysis";
 
@@ -487,10 +487,12 @@ export class GlideExercise implements SupportExercise {
   constructor(
     private prefs: SupportPrefs,
     private onSession: (s: GlideSession) => void,
+    /** The voice's range (the trainer keeps it steady while a round runs). */
+    private voice: () => VoiceRange,
   ) {}
 
   private get range() {
-    return VOICES.find((x) => x.id === this.prefs.voice)!;
+    return this.voice();
   }
 
   private get interval(): number {

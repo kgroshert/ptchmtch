@@ -4,7 +4,8 @@
  * to how the rounds go.
  */
 import { centsOff, statusColor, type NoteStatus, type Settings } from "./analysis";
-import { KEYS, MAJOR_SCALE, VOICES, tonicFor, type VoiceType } from "./exercises";
+import { KEYS, MAJOR_SCALE, tonicInRange } from "./exercises";
+import { fillVoiceSelect, onProfileChange, voiceRange, type VoiceChoice, type VoiceRange } from "./voice";
 import { INSTRUMENTS, toInstrument, type Instrument } from "./player";
 import type { EchoSession } from "./history";
 import { midiName, type PitchSample } from "./pitch";
@@ -397,7 +398,7 @@ interface LevelState {
 
 interface EchoPrefs extends LevelState {
   key: number;
-  voice: VoiceType;
+  voice: VoiceChoice;
   /** Minor is la-based: the same syllables as the relative major, with la as home. */
   minor?: boolean;
   mode?: TrainMode;
@@ -519,7 +520,7 @@ export class EchoTrainer {
     const keySel = this.$<HTMLSelectElement>("ecKeySel");
     KEYS.forEach((k, pc) => keySel.append(new Option(k, String(pc))));
     const voiceSel = this.$<HTMLSelectElement>("ecVoice");
-    VOICES.forEach((v) => voiceSel.append(new Option(v.label, v.id)));
+    fillVoiceSelect(voiceSel, this.prefs.voice);
     const levelSel = this.$<HTMLSelectElement>("ecLevel");
     const fillLevels = () => {
       levelSel.replaceChildren(new Option("Automatic", "auto"));
@@ -531,7 +532,7 @@ export class EchoTrainer {
 
     const showPrefs = () => {
       keySel.value = String(this.prefs.key);
-      voiceSel.value = this.prefs.voice;
+      fillVoiceSelect(voiceSel, this.prefs.voice);
       levelSel.value = this.lv.fixedLevel === null ? "auto" : String(this.lv.fixedLevel);
       this.$<HTMLSelectElement>("ecTonality").value = this.minor ? "minor" : "major";
       this.$<HTMLSelectElement>("ecRef").value = this.prefs.ref ?? "home";
@@ -563,7 +564,7 @@ export class EchoTrainer {
     showPrefs();
     const onChange = (restart: boolean) => () => {
       this.prefs.key = +keySel.value;
-      this.prefs.voice = voiceSel.value as VoiceType;
+      this.prefs.voice = voiceSel.value as VoiceChoice;
       this.lv.fixedLevel = levelSel.value === "auto" ? null : +levelSel.value;
       this.prefs.minor = this.$<HTMLSelectElement>("ecTonality").value === "minor";
       this.prefs.ref = this.$<HTMLSelectElement>("ecRef").value as EchoPrefs["ref"];
@@ -599,6 +600,15 @@ export class EchoTrainer {
     };
     keySel.addEventListener("change", onChange(true));
     voiceSel.addEventListener("change", onChange(true));
+    // A newly measured voice: the menu relabels; a running round keeps its notes, the next one
+    // (or the next start) uses the new range.
+    onProfileChange((adopt) => {
+      if (adopt) this.prefs.voice = "mine";
+      this.save();
+      showPrefs();
+      this.showLevel();
+      this.paintMap();
+    });
     this.$("ecTonality").addEventListener("change", onChange(true));
     this.$("ecChordCtx").addEventListener("change", onChange(true));
     this.$("ecHearAgain").addEventListener("click", () => this.hearAgain());
@@ -699,6 +709,11 @@ export class EchoTrainer {
     return !this.dlg.hidden;
   }
 
+  /** Stops a running round (as Stop does), e.g. before the voice setup takes the microphone. */
+  halt(): void {
+    if (this.phase !== "idle") this.stop();
+  }
+
   /** Pitch from the microphone; only collected while the answer is being sung. */
   push(s: PitchSample): void {
     if (this.phase !== "sing" || s.time < this.singStart) return;
@@ -728,8 +743,8 @@ export class EchoTrainer {
     return this.mode === "chords" && (this.prefs.chordContext ?? "free") === "free";
   }
 
-  private get voiceRange(): { low: number; high: number; label: string } {
-    return VOICES.find((v) => v.id === this.prefs.voice)!;
+  private get voiceRange(): VoiceRange {
+    return voiceRange(this.prefs.voice);
   }
 
   private get help(): Help {
@@ -777,7 +792,7 @@ export class EchoTrainer {
   /** MIDI number of do for the voice, placed so the phrases' range suits it. */
   private doMidi(): number {
     const [lo, hi] = this.degRange;
-    return tonicFor(this.prefs.voice, this.doPc, degreeSemis(lo), degreeSemis(hi));
+    return tonicInRange(this.voiceRange, this.doPc, degreeSemis(lo), degreeSemis(hi));
   }
 
   private keyName(): string {

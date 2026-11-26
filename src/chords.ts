@@ -247,13 +247,17 @@ const SYLLABLE: Record<number, string> = { 0: "do", 2: "re", 4: "mi", 5: "fa", 7
 export function chordRound(level: number, setup: ChordSetup, rand: () => number = Math.random): ChordRound {
   const lv = Math.max(0, Math.min(CHORD_LEVELS.length - 1, level));
   // Every way the level's shapes fit the range; one is picked, so nothing ever falls outside it.
+  // A narrow range (a measured voice can be) may fit none of a level's chords: then widen it a
+  // semitone at each end until one fits.
   const options: { shape: Shape; tones: Tone[]; root: number; inversion: number }[] = [];
-  for (const { shape, inversion } of shapes(lv, setup)) {
-    const tones = invert(shape.tones, inversion);
-    const lo = tones[0].semi;
-    const hi = tones[tones.length - 1].semi;
-    for (let root = setup.low - lo; root + hi <= setup.high; root++) if (mod(root, 12) === shape.rootPc) options.push({ shape, tones, root, inversion });
-  }
+  for (let widen = 0; !options.length && widen <= 12; widen++)
+    for (const { shape, inversion } of shapes(lv, setup)) {
+      const tones = invert(shape.tones, inversion);
+      const lo = tones[0].semi;
+      const hi = tones[tones.length - 1].semi;
+      for (let root = setup.low - widen - lo; root + hi <= setup.high + widen; root++)
+        if (mod(root, 12) === shape.rootPc) options.push({ shape, tones, root, inversion });
+    }
   const { shape, tones, root, inversion } = options[Math.floor(rand() * options.length)];
   const notes = tones.map((t) => root + t.semi);
   const rootName = spell(shape.rootLetter, shape.rootPc);
