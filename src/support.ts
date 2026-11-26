@@ -333,7 +333,8 @@ export class SupportTrainer {
     const t = s.time - this.singStart;
     const db = 20 * Math.log10(Math.max(1e-6, s.level));
     const cents = s.midi === null ? null : (s.midi - this.ex.refMidi()) * 100;
-    this.frames.push({ t, db, cents: cents === null || !this.ex.foldCents ? cents : this.ex.foldCents(cents) });
+    const vdb = 20 * Math.log10(Math.max(1e-6, s.voiceLevel));
+    this.frames.push({ t, db, vdb, cents: cents === null || !this.ex.foldCents ? cents : this.ex.foldCents(cents) });
     if (db > this.floorDb + VOICE_DB) {
       this.voiceStart ??= s.time;
       this.lastVoice = s.time;

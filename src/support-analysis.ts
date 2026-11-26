@@ -8,6 +8,11 @@ export interface SupportFrame {
   t: number;
   /** Level in dB relative to full scale. */
   db: number;
+  /**
+   * Level in the voice band (70–1500 Hz), dB: what the tracker's gate compares, so "no pitch" is
+   * judged on it. Breaks and the noise floor use `db`. Defaults to `db` when absent.
+   */
+  vdb?: number;
   /** Pitch in cents from the exercise's reference note, or null where no pitch was found. */
   cents: number | null;
 }
@@ -111,7 +116,7 @@ export function findLost(
     }
     gapStart = null;
     if (f.cents === null) {
-      if (f.db < pitchGateDb) {
+      if ((f.vdb ?? f.db) < pitchGateDb) {
         noPitchStart = null;
         continue;
       }

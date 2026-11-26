@@ -106,7 +106,8 @@ export class VoiceSetup {
   /** Receives every pitch sample; only used while a step is listening. */
   push(s: PitchSample): void {
     if (this.step !== "quiet" && this.step !== "hold" && this.step !== "slide") return;
-    const db = toDb(s.level);
+    // Thresholds are judged on the voice band, like the tracker's gate.
+    const db = toDb(s.voiceLevel);
     this.$("vsLevel").style.width = `${Math.min(100, s.level * 400)}%`;
     this.$("vsNote").textContent = s.midi === null ? "—" : midiName(s.midi);
     if (this.step === "quiet") this.levels.push(db);

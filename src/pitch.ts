@@ -1,4 +1,5 @@
 import { DETECTORS, DetectorBank, PYinTracker, type DetectorId, type Estimate } from "./detectors";
+import { JumpFilter } from "./pitch-filter";
 
 export interface PitchSample {
   /** AudioContext time at which this sound reached the microphone (centre of the analysis window). */
@@ -7,6 +8,8 @@ export interface PitchSample {
   midi: number | null;
   /** Input level, 0..1 (RMS). */
   level: number;
+  /** Level in the voice band (70–1500 Hz, RMS): what the pitch gate compares, so rumble and hiss count less. */
+  voiceLevel: number;
 }
 
 /** One method's reading of the current frame, for comparing methods live. */
@@ -18,6 +21,10 @@ export interface MethodReading {
 }
 
 /** Tracks the singer's pitch from the microphone with a selectable detection method. */
+/** The voice band the gate listens to (Hz). */
+export const BAND_LOW_HZ = 70;
+export const BAND_HIGH_HZ = 1500;
+
 export class PitchTracker {
   onSample: (s: PitchSample) => void = () => {};
   /**
@@ -36,12 +43,17 @@ export class PitchTracker {
   private stream: MediaStream | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
+  /** The voice band (high-pass, low-pass) and its analyser, for the gate's level. */
+  private band: BiquadFilterNode[] = [];
+  private bandAnalyser: AnalyserNode | null = null;
+  private bandBuf = new Float32Array(2048);
   private timer = 0;
   private bank = new DetectorBank(2048);
   private buf = new Float32Array(2048);
   private pyin = new PYinTracker();
   private pyinOn = false;
   private history: (number | null)[] = [];
+  private jump = new JumpFilter();
 
   constructor(private ctx: AudioContext) {}
 
@@ -54,7 +66,9 @@ export class PitchTracker {
     if (n === this.bank.size) return;
     this.bank = new DetectorBank(n);
     this.buf = new Float32Array(n);
+    this.bandBuf = new Float32Array(n);
     if (this.analyser) this.analyser.fftSize = n;
+    if (this.bandAnalyser) this.bandAnalyser.fftSize = n;
     this.history = [];
     this.pyin.reset();
   }
@@ -85,7 +99,14 @@ export class PitchTracker {
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = this.bank.size;
     this.source.connect(this.analyser);
+    const hp = new BiquadFilterNode(this.ctx, { type: "highpass", frequency: BAND_LOW_HZ });
+    const lp = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: BAND_HIGH_HZ });
+    this.band = [hp, lp];
+    this.bandAnalyser = this.ctx.createAnalyser();
+    this.bandAnalyser.fftSize = this.bank.size;
+    this.source.connect(hp).connect(lp).connect(this.bandAnalyser);
     this.history = [];
+    this.jump.reset();
     this.pyin.reset();
     this.timer = window.setInterval(() => this.poll(), 15);
   }
@@ -93,6 +114,9 @@ export class PitchTracker {
   stop(): void {
     window.clearInterval(this.timer);
     this.source?.disconnect();
+    for (const n of this.band) n.disconnect();
+    this.band = [];
+    this.bandAnalyser = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.source = null;
@@ -108,10 +132,17 @@ export class PitchTracker {
     let sum = 0;
     for (let i = 0; i < this.buf.length; i++) sum += this.buf[i] * this.buf[i];
     const level = Math.sqrt(sum / this.buf.length);
+    let voiceLevel = level;
+    if (this.bandAnalyser) {
+      this.bandAnalyser.getFloatTimeDomainData(this.bandBuf);
+      let s2 = 0;
+      for (let i = 0; i < this.bandBuf.length; i++) s2 += this.bandBuf[i] * this.bandBuf[i];
+      voiceLevel = Math.sqrt(s2 / this.bandBuf.length);
+    }
 
     let midi: number | null = null;
     this.bank.newFrame();
-    const loud = level >= this.gate;
+    const loud = voiceLevel >= this.gate;
 
     // pYIN decodes a few frames late; run it whenever it's selected or being compared.
     const usePyin = this.method === "pyin" || !!this.onCompare;
@@ -126,21 +157,22 @@ export class PitchTracker {
     let mine: MethodReading;
     if (this.onCompare) {
       const all = DETECTORS.map((d) => run(d.id));
-      this.onCompare(all, level);
+      this.onCompare(all, voiceLevel);
       mine = all.find((r) => r.id === this.method)!;
     } else mine = run(this.method);
     if (mine.accepted) midi = 69 + 12 * Math.log2(mine.estimate!.hz / 440);
 
     if (this.method === "pyin") {
       // The decoded line is already smooth; report it at the time of the frame it describes.
-      if (pyinOut) this.onSample({ time: pyinOut.time, midi, level });
+      if (pyinOut) this.onSample({ time: pyinOut.time, midi, level, voiceLevel });
       return;
     }
-    this.onSample({ time, midi: this.smooth(midi), level });
+    this.onSample({ time, midi: this.smooth(time, midi), level, voiceLevel });
   }
 
-  /** 3-point median filter that also drops isolated octave glitches. */
-  private smooth(midi: number | null): number | null {
+  /** Drops brief jumps (octave bursts), then a 3-point median against isolated glitches. */
+  private smooth(time: number, raw: number | null): number | null {
+    const midi = this.jump.push(time, raw);
     this.history.push(midi);
     if (this.history.length > 3) this.history.shift();
     const voiced = this.history.filter((m): m is number => m !== null);

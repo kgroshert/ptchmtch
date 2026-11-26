@@ -486,7 +486,7 @@ function frame(): void {
 let calLevels: number[] | null = null;
 
 function onSample(s: PitchSample): void {
-  calLevels?.push(s.level);
+  calLevels?.push(s.voiceLevel);
   $("level").style.width = `${Math.min(100, s.level * 400)}%`;
   showLive(s.midi);
   // While the voice setup listens, the samples are its alone.
@@ -707,7 +707,7 @@ function bindDetection(): void {
     // The input level against the pitch gate: below it, no method gets to listen.
     const dbfs = (x: number) => Math.round(20 * Math.log10(Math.max(1e-6, x)));
     const gate = tracker?.gate ?? 0;
-    $("detectLevel").textContent = `Input level ${dbfs(level)} dB (pitch is detected from ${dbfs(gate)} dB up)${level < gate ? ": too quiet for pitch" : ""}.`;
+    $("detectLevel").textContent = `Voice level ${dbfs(level)} dB (70–1500 Hz; pitch is detected from ${dbfs(gate)} dB up)${level < gate ? ": too quiet for pitch" : ""}.`;
     for (const r of readings) {
       const tr = rows.querySelector<HTMLElement>(`tr[data-id="${r.id}"]`)!;
       const e = r.estimate;
