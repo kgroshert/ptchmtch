@@ -482,6 +482,9 @@ function frame(): void {
 
 // --- pitch input ----------------------------------------------------------
 
+/** Listeners for the raw microphone window (the tracker gets this set when it is created). */
+const bufferListeners = new Set<(buf: Float32Array, endTime: number, sampleRate: number) => void>();
+
 /** Levels collected while calibrating the microphone (null when not calibrating). */
 let calLevels: number[] | null = null;
 
@@ -570,6 +573,7 @@ async function toggleMic(): Promise<void> {
   }
   const p = getPlayer();
   tracker ??= new PitchTracker(p.ctx);
+  tracker.bufferListeners = bufferListeners;
   tracker.onSample = onSample;
   applyDetection();
   try {
@@ -981,6 +985,9 @@ const support = new SupportTrainer($("support"), {
   ensureMic: async () => !!(await ensureMic()),
   toleranceCents: () => settings().toleranceCents,
   pitchGate: () => prefs.micGate,
+  bufferListeners,
+  // The voice setup has the microphone to itself while it listens.
+  micOn: () => !!tracker?.active && !voiceSetup.listening,
 });
 support.onSession = (s) => addRow(MESSA_KEY, s);
 support.onGlideSession = (s) => addRow(GLIDE_KEY, s);

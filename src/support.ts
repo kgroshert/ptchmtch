@@ -12,10 +12,13 @@ import { GlideExercise } from "./glide";
 import type { GlideSession, MessaSession } from "./history";
 import { MessaExercise } from "./messa";
 import type { PitchSample } from "./pitch";
+import { ResonanceView, TAGS, VOWELS } from "./spectrogram";
 import type { Instrument } from "./player";
 import { median, smoothDb, VOICE_DB, type SupportFrame } from "./support-analysis";
 
 export type ExerciseId = "messa" | "glide";
+/** What the Support page shows: a round exercise, or the Resonance strip. */
+export type SupportMode = ExerciseId | "resonance";
 export type Phase = "idle" | "ref" | "ready" | "sing" | "result";
 export interface Note {
   midi: number;
@@ -30,6 +33,10 @@ export interface SupportHost {
   toleranceCents(): number;
   /** The pitch tracker's gate (RMS); below it there is no pitch on purpose. */
   pitchGate(): number;
+  /** Receive the raw microphone window on every poll (add to listen, delete to stop). */
+  bufferListeners: Set<(buf: Float32Array, endTime: number, sampleRate: number) => void>;
+  /** Whether the microphone is on and free for this page (not taken by the voice setup). */
+  micOn(): boolean;
 }
 
 /** Saved settings, shared by reference with the exercises; the host saves them. */
@@ -39,11 +46,15 @@ export interface SupportPrefs {
   offset: number;
   /** Messa: length of the whole swell, seconds. */
   length: number;
-  exercise: ExerciseId;
+  exercise: SupportMode;
   /** Glide: semitones from the low note to the top. */
   interval: 4 | 7;
   /** Glide: semitones the low note is moved from its default. */
   glideOffset: number;
+  /** Resonance: the vowel and tag that label the next sung note, and the note's offset from the middle. */
+  resVowel: string;
+  resTag: string;
+  resOffset: number;
 }
 
 /** What an exercise gets to draw with: the graph's lanes and scales. */
@@ -107,7 +118,17 @@ const PREFS_KEY = "ptchmtch.messa";
 const LENGTHS = [6, 8, 10, 12, 15];
 
 export class SupportTrainer {
-  private prefs: SupportPrefs = { voice: "alto", offset: 0, length: 10, exercise: "messa", interval: 4, glideOffset: 0 };
+  private prefs: SupportPrefs = {
+    voice: "alto",
+    offset: 0,
+    length: 10,
+    exercise: "messa",
+    interval: 4,
+    glideOffset: 0,
+    resVowel: "a",
+    resTag: "none",
+    resOffset: 0,
+  };
   private phase: Phase = "idle";
   private timers: number[] = [];
   private stopSound: (() => void) | null = null;
@@ -120,6 +141,7 @@ export class SupportTrainer {
   private raf = 0;
   private exercises: Record<ExerciseId, SupportExercise>;
   private ex: SupportExercise;
+  private view: ResonanceView;
   /** The measured voice as of the last round's start: a new one waits until no round runs. */
   private profile = loadProfile();
   private voicePending: boolean | null = null;
@@ -136,13 +158,17 @@ export class SupportTrainer {
     } catch {
       /* defaults */
     }
-    if (this.prefs.exercise !== "glide") this.prefs.exercise = "messa";
+    if (this.prefs.exercise !== "glide" && this.prefs.exercise !== "resonance") this.prefs.exercise = "messa";
+    if (!(VOWELS as readonly string[]).includes(this.prefs.resVowel)) this.prefs.resVowel = "a";
+    if (!(TAGS as readonly string[]).includes(this.prefs.resTag)) this.prefs.resTag = "none";
+    if (!Number.isInteger(this.prefs.resOffset)) this.prefs.resOffset = 0;
     if (this.prefs.interval !== 7) this.prefs.interval = 4;
     this.exercises = {
       messa: new MessaExercise(this.prefs, (s) => this.onSession(s), () => voiceRange(this.prefs.voice, this.profile)),
       glide: new GlideExercise(this.prefs, (s) => this.onGlideSession(s), () => voiceRange(this.prefs.voice, this.profile)),
     };
-    this.ex = this.exercises[this.prefs.exercise];
+    this.ex = this.exercises[this.prefs.exercise === "glide" ? "glide" : "messa"];
+    this.view = new ResonanceView(this.page, host, this.prefs, () => voiceRange(this.prefs.voice, this.profile), () => this.save());
     const voiceSel = this.$<HTMLSelectElement>("mvVoice");
     fillVoiceSelect(voiceSel, this.prefs.voice);
     onProfileChange((adopt) => {
@@ -156,6 +182,7 @@ export class SupportTrainer {
       this.prefs.voice = voiceSel.value as VoiceChoice;
       this.prefs.offset = 0;
       this.prefs.glideOffset = 0;
+      this.prefs.resOffset = 0;
       this.changed();
     });
     lenSel.addEventListener("change", () => {
@@ -170,16 +197,17 @@ export class SupportTrainer {
       this.changed();
     });
     for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button"))
-      b.addEventListener("click", () => this.switchTo(b.dataset.ex === "glide" ? "glide" : "messa"));
+      b.addEventListener("click", () => this.switchTo(b.dataset.ex === "glide" || b.dataset.ex === "resonance" ? b.dataset.ex : "messa"));
     this.$("mvDown").addEventListener("click", () => this.step(-1));
     this.$("mvUp").addEventListener("click", () => this.step(1));
     // One button: Start, Stop while a round runs, Again once it has a result.
     this.$("mvStart").addEventListener("click", () => (this.phase === "idle" || this.phase === "result" ? this.round() : this.stop()));
     this.$("mvDone").addEventListener("click", () => this.finish());
-    this.$("mvHear").addEventListener("click", () => this.playNotes(this.ex.hearNotes()));
+    this.$("mvHear").addEventListener("click", () => (this.res ? this.hearResonance() : this.playNotes(this.ex.hearNotes())));
     document.addEventListener("keydown", (e) => {
       if (!this.isOpen || (e.target as HTMLElement).closest("select, button, input, textarea, dialog")) return;
       if (e.key === "Enter") {
+        if (this.res) return;
         e.preventDefault();
         if (this.phase === "idle" || this.phase === "result") this.round();
         else if (this.phase === "sing") this.finish();
@@ -193,30 +221,45 @@ export class SupportTrainer {
     this.setPhase("idle");
   }
 
-  /** Switches exercise: ends the running round and session first. */
-  private switchTo(id: ExerciseId): void {
-    if (id === this.ex.id) return;
+  /** Resonance (the strip) is showing rather than a round exercise. */
+  private get res(): boolean {
+    return this.prefs.exercise === "resonance";
+  }
+
+  /** Switches exercise: ends the running round and session first; leaving Resonance clears its strip. */
+  private switchTo(id: SupportMode): void {
+    if (id === this.prefs.exercise) return;
     if (this.phase !== "idle") this.stop();
     else this.endSession();
     this.ex.clearResult();
+    if (this.res) this.view.deactivate();
     this.prefs.exercise = id;
     this.save();
-    this.ex = this.exercises[id];
+    if (id !== "resonance") this.ex = this.exercises[id];
     this.ex.clearResult();
     this.showExercise();
     this.setPhase("idle");
+    if (id === "resonance" && this.isOpen) this.view.activate();
     this.draw();
   }
 
+  private hearResonance(): void {
+    this.stopSound?.();
+    this.stopSound = this.view.hear().stop;
+  }
+
   private showExercise(): void {
-    const glide = this.ex.id === "glide";
-    this.$("mvTitle").textContent = glide ? "Glide" : "Messa di voce";
-    this.$("mvSub").textContent = glide
-      ? "Glide slowly from the low note up and back down, evenly and with steady breath"
-      : "One note: soft, swell to loud, fade back to soft, evenly and on pitch";
+    const glide = !this.res && this.ex.id === "glide";
+    this.$("mvTitle").textContent = this.res ? "Resonance" : glide ? "Glide" : "Messa di voce";
+    this.$("mvSub").textContent = this.res
+      ? "See your overtones: sing a note one way, then another, and compare"
+      : glide
+        ? "Glide slowly from the low note up and back down, evenly and with steady breath"
+        : "One note: soft, swell to loud, fade back to soft, evenly and on pitch";
     this.$("mvNoteLabel").textContent = glide ? "Glide" : "Note";
-    for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button")) b.classList.toggle("on", b.dataset.ex === this.ex.id);
-    for (const el of this.page.querySelectorAll<HTMLElement>("[data-for]")) el.hidden = el.dataset.for !== this.ex.id;
+    this.page.classList.toggle("rs-mode", this.res);
+    for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button")) b.classList.toggle("on", b.dataset.ex === this.prefs.exercise);
+    for (const el of this.page.querySelectorAll<HTMLElement>("[data-for]")) el.hidden = el.dataset.for !== this.prefs.exercise;
     this.showNote();
     this.showStats();
   }
@@ -225,8 +268,8 @@ export class SupportTrainer {
     return !this.page.hidden;
   }
 
-  get exercise(): ExerciseId {
-    return this.ex.id;
+  get exercise(): SupportMode {
+    return this.prefs.exercise;
   }
 
   open(): void {
@@ -235,11 +278,13 @@ export class SupportTrainer {
     this.showStats();
     this.setPhase(this.ex.hasResult() ? "result" : "idle");
     this.draw();
+    if (this.res) this.view.activate();
   }
 
   close(): void {
     if (!this.isOpen) return;
     this.stop();
+    this.view.deactivate();
     this.page.hidden = true;
   }
 
@@ -260,6 +305,15 @@ export class SupportTrainer {
   }
 
   private step(d: 1 | -1): void {
+    if (this.res) {
+      if (!this.view.canStep(d)) return;
+      this.view.step(d);
+      this.save();
+      this.showNote();
+      this.view.refresh();
+      this.hearResonance();
+      return;
+    }
     if (!this.ex.canStep(d)) return;
     this.ex.step(d);
     this.changed();
@@ -275,9 +329,11 @@ export class SupportTrainer {
   }
 
   private showNote(): void {
-    this.$("mvNote").textContent = this.ex.noteText();
-    this.$<HTMLButtonElement>("mvDown").disabled = !this.ex.canStep(-1);
-    this.$<HTMLButtonElement>("mvUp").disabled = !this.ex.canStep(1);
+    const src = this.res ? this.view : this.ex;
+    this.$("mvNote").textContent = src.noteText();
+    this.$<HTMLButtonElement>("mvDown").disabled = !src.canStep(-1);
+    this.$<HTMLButtonElement>("mvUp").disabled = !src.canStep(1);
+    if (this.res) this.view.refresh();
   }
 
   private later(sec: number, fn: () => void): void {
@@ -325,6 +381,10 @@ export class SupportTrainer {
   }
 
   push(s: PitchSample): void {
+    if (this.res) {
+      this.view.push(s);
+      return;
+    }
     if (this.phase === "ready") {
       this.floor.push(20 * Math.log10(Math.max(1e-6, s.level)));
       return;
@@ -390,6 +450,7 @@ export class SupportTrainer {
       this.prefs.voice = "mine";
       this.prefs.offset = 0;
       this.prefs.glideOffset = 0;
+      this.prefs.resOffset = 0;
     }
     fillVoiceSelect(this.$<HTMLSelectElement>("mvVoice"), this.prefs.voice);
     if (adopt || this.prefs.voice === "mine") this.changed();

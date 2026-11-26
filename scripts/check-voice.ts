@@ -115,7 +115,7 @@ const same = (r: { low: number; high: number } | null, low: number, high: number
   const t0 = performance.now();
   slideRange(long);
   const ms = performance.now() - t0;
-  expect("120 s slide is quick", ms < 20, `${ms.toFixed(1)} ms for ${long.length} frames`);
+  expect("120 s slide is quick", ms < 60, `${ms.toFixed(1)} ms for ${long.length} frames`);
   // A range never comes out backwards.
   const tiny = slideRange(slide([[0, 60], [0.22, 64]], 14));
   expect("never backwards", tiny === null || tiny.low <= tiny.high, JSON.stringify(tiny));

@@ -32,6 +32,8 @@ export class PitchTracker {
    * The buffer is reused, so read it synchronously.
    */
   onBuffer: ((buf: Float32Array, endTime: number) => void) | null = null;
+  /** Further listeners for the raw window (alongside `onBuffer`), with the sample rate. */
+  bufferListeners = new Set<(buf: Float32Array, endTime: number, sampleRate: number) => void>();
   /** Detection method, and the minimum confidence (0..1) per method for a pitch to be accepted. */
   method: DetectorId = "mpm";
   thresholds: Record<DetectorId, number> = Object.fromEntries(DETECTORS.map((d) => [d.id, d.threshold])) as Record<DetectorId, number>;
@@ -129,6 +131,7 @@ export class PitchTracker {
     const time = this.ctx.currentTime - this.buf.length / sr / 2;
     this.analyser.getFloatTimeDomainData(this.buf);
     this.onBuffer?.(this.buf, this.ctx.currentTime);
+    for (const l of this.bufferListeners) l(this.buf, this.ctx.currentTime, sr);
     let sum = 0;
     for (let i = 0; i < this.buf.length; i++) sum += this.buf[i] * this.buf[i];
     const level = Math.sqrt(sum / this.buf.length);
