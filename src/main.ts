@@ -43,7 +43,7 @@ import {
   type Run,
   type TrainerSession,
 } from "./history";
-import { midiName, PitchTracker, type MethodReading, type PitchSample } from "./pitch";
+import { midiName, PitchTracker, unsmoothed, type MethodReading, type PitchSample } from "./pitch";
 import { DETECTORS, type DetectorId } from "./detectors";
 import { INSTRUMENTS, Player, toInstrument, type Instrument } from "./player";
 import { PitchRoll } from "./roll";
@@ -494,7 +494,7 @@ function onSample(s: PitchSample): void {
   // While the voice setup listens, the samples are its alone.
   if (voiceSetup.listening) {
     // The voice setup measures your range: it takes the reading before smoothing.
-    voiceSetup.push({ ...s, midi: s.rawMidi });
+    if (!s.flushed) voiceSetup.push(unsmoothed(s));
     return;
   }
   trainer.push(s);

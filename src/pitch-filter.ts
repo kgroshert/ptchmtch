@@ -57,18 +57,23 @@ export class JumpFilter {
 /**
  * Pitch smoothing (Settings → Pitch detection): a moving average over the last `windowSec`
  * seconds, like a tuner's needle. Each result is reported at the mean time of the readings it
- * averages, so lines stay aligned with notes. The average starts over at a gap, a dropout, or a
- * change of more than SMOOTH_RESTART_CENTS (a new note or a crack), so steps stay sharp.
+ * averages, so lines stay aligned with notes. The average starts over at a dropout, a gap, or a
+ * step of more than SMOOTH_RESTART_CENTS between two readings (a new note or a crack), so steps
+ * stay sharp; before it starts over, the rest of the old stretch is reported with a shrinking
+ * window, so a note's line reaches its last reading.
  */
-export const SMOOTH_RESTART_CENTS = 150;
+export const SMOOTH_RESTART_CENTS = 90;
 export const SMOOTH_GAP_SEC = 0.1;
+
+export interface Smoothed {
+  time: number;
+  midi: number | null;
+}
 
 export class PitchSmoother {
   private win = 0;
   private ts: number[] = [];
   private ms: number[] = [];
-  private sumT = 0;
-  private sumM = 0;
   private lastT = -Infinity;
 
   get windowSec(): number {
@@ -80,37 +85,51 @@ export class PitchSmoother {
     this.reset();
   }
 
-  /** Takes a reading at time `t`; returns the smoothed reading and the time it describes. */
-  push(t: number, midi: number | null): { time: number; midi: number | null } {
+  /** Takes a reading at time `t`; returns what to report, oldest first (usually one; more when a stretch ends). */
+  push(t: number, midi: number | null): Smoothed[] {
     const gap = t - this.lastT > SMOOTH_GAP_SEC;
     this.lastT = t;
-    if (this.win <= 0) return { time: t, midi };
+    if (this.win <= 0) return [{ time: t, midi }];
+    const out: Smoothed[] = [];
     if (midi === null) {
-      this.clear();
-      return { time: t, midi: null };
+      this.flush(out);
+      out.push({ time: t, midi: null });
+      return out;
     }
-    if (this.ts.length && (gap || Math.abs(midi - this.sumM / this.ms.length) * 100 > SMOOTH_RESTART_CENTS)) this.clear();
+    const prev = this.ms[this.ms.length - 1];
+    if (this.ms.length && (gap || Math.abs(midi - prev) * 100 > SMOOTH_RESTART_CENTS)) this.flush(out);
     this.ts.push(t);
     this.ms.push(midi);
-    this.sumT += t;
-    this.sumM += midi;
     while (this.ts[0] < t - this.win - 1e-9) {
-      this.sumT -= this.ts.shift()!;
-      this.sumM -= this.ms.shift()!;
+      this.ts.shift();
+      this.ms.shift();
     }
-    const n = this.ts.length;
-    return { time: this.sumT / n, midi: this.sumM / n };
+    out.push(this.mean(0));
+    return out;
   }
 
   reset(): void {
-    this.clear();
+    this.ts = [];
+    this.ms = [];
     this.lastT = -Infinity;
   }
 
-  private clear(): void {
+  /** Mean of the readings from index `from` on. */
+  private mean(from: number): Smoothed {
+    let st = 0;
+    let sm = 0;
+    for (let i = from; i < this.ts.length; i++) {
+      st += this.ts[i];
+      sm += this.ms[i];
+    }
+    const n = this.ts.length - from;
+    return { time: st / n, midi: sm / n };
+  }
+
+  /** Reports the rest of the current stretch with a shrinking window, then clears it. */
+  private flush(out: Smoothed[]): void {
+    for (let k = 1; k < this.ts.length; k++) out.push(this.mean(k));
     this.ts = [];
     this.ms = [];
-    this.sumT = 0;
-    this.sumM = 0;
   }
 }

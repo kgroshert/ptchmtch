@@ -8,6 +8,13 @@ export interface PitchSample {
   midi: number | null;
   /** The same reading before smoothing (after the jump filter and median), for measuring range and vibrato. */
   rawMidi: number | null;
+  /** When the unsmoothed reading was taken (`time` is the mean time of the smoothed readings). */
+  rawTime: number;
+  /**
+   * A smoothed reading reported late, when a stretch ended (the rest of its average): it has no
+   * unsmoothed reading of its own, so whatever measures the raw pitch skips it.
+   */
+  flushed?: true;
   /** Input level, 0..1 (RMS). */
   level: number;
   /** Level in the voice band (70–1500 Hz, RMS): what the pitch gate compares, so rumble and hiss count less. */
@@ -15,6 +22,11 @@ export interface PitchSample {
 }
 
 /** One method's reading of the current frame, for comparing methods live. */
+/** The reading before smoothing, at its own time (for measuring range, and later vibrato). */
+export function unsmoothed<T extends { time: number; midi: number | null; rawTime: number; rawMidi: number | null }>(s: T): T {
+  return { ...s, time: s.rawTime, midi: s.rawMidi };
+}
+
 export interface MethodReading {
   id: DetectorId;
   estimate: Estimate | null;
@@ -181,15 +193,20 @@ export class PitchTracker {
 
     if (this.method === "pyin") {
       // The decoded line is already smooth; report it at the time of the frame it describes.
-      if (pyinOut) {
-        const sm = this.smoother.push(pyinOut.time, midi);
-        this.onSample({ time: sm.time, midi: sm.midi, rawMidi: midi, level, voiceLevel });
-      }
+      if (pyinOut) this.emit(pyinOut.time, midi, level, voiceLevel);
       return;
     }
-    const raw = this.smooth(time, midi);
-    const sm = this.smoother.push(time, raw);
-    this.onSample({ time: sm.time, midi: sm.midi, rawMidi: raw, level, voiceLevel });
+    this.emit(time, this.smooth(time, midi), level, voiceLevel);
+  }
+
+  /** Smooths a reading and reports it (plus, when a stretch ends, the rest of its average first). */
+  private emit(time: number, raw: number | null, level: number, voiceLevel: number): void {
+    const out = this.smoother.push(time, raw);
+    for (let i = 0; i < out.length; i++) {
+      const s: PitchSample = { time: out[i].time, midi: out[i].midi, rawMidi: raw, rawTime: time, level, voiceLevel };
+      if (i < out.length - 1) s.flushed = true;
+      this.onSample(s);
+    }
   }
 
   /** Drops brief jumps (octave bursts), then a 3-point median against isolated glitches. */
