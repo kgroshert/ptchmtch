@@ -138,6 +138,7 @@ A warm-up view for sirens: slide on a hum, an "ng" or a lip trill from low to hi
 
 - Where the pitch drops out, the line has a gap. Where it cracks (jumps more than 2 semitones between two readings, about 15 ms), a thin red tick marks the jump, so register breaks stand out from gaps.
 - There's no target and no grading. **Pause** freezes the strip; drag it to look back; **Play** goes back to live, with a grey line where the break was. Nothing is saved: the strip is cleared when you leave the page or switch exercise.
+- **Circle** shows the note you're passing through: the twelve notes on a ring (C at the top), the nearest one lit, a green mark at your exact pitch, and the note with its octave big in the centre (cents below). One turn is one octave. The graph keeps recording meanwhile, so switching back shows the whole session.
 - The tracker ignores single stray readings far from the line (its jump filter), so flickers shorter than about 45 ms don't show as cracks.
 
 ### Pitch trainer

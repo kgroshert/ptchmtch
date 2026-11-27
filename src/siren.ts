@@ -3,10 +3,12 @@
  * right edge, for watching sirens (slow slides low to high and back). No targets and no grading:
  * where the pitch drops out the line has a gap, and where it cracks (jumps more than JUMP_SEMIS
  * between two polls) a thin red connector marks it. Pause freezes the strip; drag to look back.
+ * The Circle view shows the note you are passing through instead (the graph keeps recording).
  */
 import { midiName, type PitchSample } from "./pitch";
 import { MAX_POINTS, midiToY, PX_PER_SEC, segments, viewSpan, type SirenPoint } from "./siren-line";
-import type { SupportHost } from "./support";
+import { PitchCircle } from "./pitch-circle";
+import type { SupportHost, SupportPrefs } from "./support";
 import type { VoiceRange } from "./voice";
 
 const LABEL_GUTTER = 34;
@@ -22,13 +24,24 @@ export class SirenView {
   private fresh = false;
   private raf = 0;
   private drag: { x: number; offset: number } | null = null;
+  private circle: PitchCircle;
   private $ = <T extends HTMLElement = HTMLElement>(id: string) => this.root.querySelector<T>(`#${id}`)!;
 
   constructor(
     private root: HTMLElement,
     private host: SupportHost,
     private range: () => VoiceRange,
+    private prefs: SupportPrefs,
+    private save: () => void,
   ) {
+    this.circle = new PitchCircle(this.$<HTMLCanvasElement>("siCircle"));
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>("#siView button"))
+      b.addEventListener("click", () => {
+        this.prefs.sirenView = b.dataset.v === "circle" ? "circle" : "graph";
+        this.save();
+        this.showView();
+      });
+    this.showView();
     this.$("siPause").addEventListener("click", () => this.setPaused(!this.paused));
     const cv = this.$<HTMLCanvasElement>("siCanvas");
     cv.addEventListener("pointerdown", (e) => {
@@ -66,6 +79,22 @@ export class SirenView {
     this.offset = 0;
     this.drag = null;
     this.setPaused(false);
+    this.circle.clear();
+  }
+
+  private get onCircle(): boolean {
+    return this.prefs.sirenView === "circle";
+  }
+
+  /** Shows the chosen view: the strip (with Pause) or the circle. The circle is always live. */
+  private showView(): void {
+    const c = this.onCircle;
+    if (c && this.paused) this.setPaused(false);
+    this.$("siCanvas").classList.toggle("si-off", c);
+    this.$("siPause").classList.toggle("si-off", c);
+    this.$("siCircle").classList.toggle("si-off", !c);
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>("#siView button")) b.classList.toggle("on", (b.dataset.v === "circle") === c);
+    this.dirty = true;
   }
 
   /** Redraws everything (e.g. the voice changed, so the scale moves). */
@@ -95,8 +124,10 @@ export class SirenView {
   // --- input ---
 
   push(s: PitchSample): void {
-    // Paused, or the microphone is busy elsewhere (the voice setup): nothing goes on the strip.
-    if (!this.active || this.paused || !this.host.micOn()) return;
+    // The microphone is busy elsewhere (the voice setup): nothing is shown. Paused: nothing goes on the strip.
+    if (!this.active || !this.host.micOn()) return;
+    this.circle.update(s.midi);
+    if (this.paused) return;
     const p: SirenPoint = { t: s.time, midi: s.midi };
     if (this.gapNext) {
       p.gap = true;
@@ -121,6 +152,10 @@ export class SirenView {
     if (overlay.hidden !== !micOff) overlay.hidden = !micOff;
     // The microphone went off: a gap where it comes back.
     if (micOff && this.points.length) this.gapNext = true;
+    if (this.onCircle) {
+      this.circle.render();
+      return;
+    }
 
     const cv = this.$<HTMLCanvasElement>("siCanvas");
     const cw = cv.clientWidth;

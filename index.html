@@ -192,6 +192,7 @@
           <label data-for="resonance" title="The vowel you sing (shown on the strip)">Vowel <select id="rsVowel"></select></label>
           <label data-for="resonance" title="What you are trying: written above the next note you sing">Tag <select id="rsTag"></select></label>
           <button data-for="resonance" id="rsPause" class="btn ghost small" type="button">Pause</button>
+          <span data-for="siren" class="seg" id="siView" role="group" aria-label="Siren view"><button data-v="graph" type="button" title="Your pitch over time: see gaps and cracks">Graph</button><button data-v="circle" type="button" title="The note you are passing through">Circle</button></span>
           <button data-for="siren" id="siPause" class="btn ghost small" type="button">Pause</button>
         </div>
         <div id="mvStage" class="echo-stage mv-stage" tabindex="-1">
@@ -205,6 +206,7 @@
           <p data-for="resonance" class="muted rs-hint">Colours depend on the microphone and distance: compare takes sung the same way, at the same distance.</p>
           <div data-for="siren" class="rs-wrap">
             <canvas id="siCanvas" class="rs-canvas"></canvas>
+            <canvas id="siCircle" class="si-circle si-off"></canvas>
             <div id="siMicOff" class="rs-micoff" hidden>Turn the microphone on to see your voice</div>
           </div>
           <p data-for="siren" class="muted rs-hint">Sing a siren on a hum, an 'ng' or a lip trill, low to high and back. Gaps mean the pitch dropped out; red ticks mean it jumped.</p>

@@ -56,6 +56,8 @@ export interface SupportPrefs {
   resVowel: string;
   resTag: string;
   resOffset: number;
+  /** Siren: the scrolling graph or the pitch circle. */
+  sirenView: "graph" | "circle";
 }
 
 /** What an exercise gets to draw with: the graph's lanes and scales. */
@@ -129,6 +131,7 @@ export class SupportTrainer {
     resVowel: "a",
     resTag: "none",
     resOffset: 0,
+    sirenView: "graph",
   };
   private phase: Phase = "idle";
   private timers: number[] = [];
@@ -164,6 +167,7 @@ export class SupportTrainer {
     if (!(VOWELS as readonly string[]).includes(this.prefs.resVowel)) this.prefs.resVowel = "a";
     if (!(TAGS as readonly string[]).includes(this.prefs.resTag)) this.prefs.resTag = "none";
     if (!Number.isInteger(this.prefs.resOffset)) this.prefs.resOffset = 0;
+    if (this.prefs.sirenView !== "circle") this.prefs.sirenView = "graph";
     if (this.prefs.interval !== 7) this.prefs.interval = 4;
     this.exercises = {
       messa: new MessaExercise(this.prefs, (s) => this.onSession(s), () => voiceRange(this.prefs.voice, this.profile)),
@@ -171,7 +175,7 @@ export class SupportTrainer {
     };
     this.ex = this.exercises[this.prefs.exercise === "glide" ? "glide" : "messa"];
     this.view = new ResonanceView(this.page, host, this.prefs, () => voiceRange(this.prefs.voice, this.profile), () => this.save());
-    this.siren = new SirenView(this.page, host, () => voiceRange(this.prefs.voice, this.profile));
+    this.siren = new SirenView(this.page, host, () => voiceRange(this.prefs.voice, this.profile), this.prefs, () => this.save());
     const voiceSel = this.$<HTMLSelectElement>("mvVoice");
     fillVoiceSelect(voiceSel, this.prefs.voice);
     onProfileChange((adopt) => {

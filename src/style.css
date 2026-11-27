@@ -1676,6 +1676,17 @@ dialog.detect {
   display: none !important;
 }
 
+.si-circle {
+  display: block;
+  width: min(100%, 360px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.support .si-off {
+  display: none !important;
+}
+
 .rs-wrap {
   position: relative;
   width: 100%;
