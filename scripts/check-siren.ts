@@ -1,0 +1,44 @@
+/** Offline checks for the Siren strip's line: runs, cracks, gaps and the vertical scale. */
+import { midiToY, segments, viewSpan, type SirenPoint } from "../src/siren-line";
+import { done, expect } from "./check-util";
+
+const P = (...m: (number | null)[]): SirenPoint[] => m.map((midi, i) => ({ t: i * 0.015, midi }));
+const J = (x: unknown) => JSON.stringify(x);
+
+{
+  const s = segments(P(60, 61, null, 62, 63));
+  expect("null splits a run", J(s.runs) === J([{ from: 0, to: 1 }, { from: 3, to: 4 }]) && s.cracks.length === 0, J(s));
+}
+{
+  const s = segments(P(60, 63));
+  expect("3 semitones is a crack", J(s.cracks) === J([1]) && J(s.runs) === J([{ from: 0, to: 0 }, { from: 1, to: 1 }]), J(s));
+}
+{
+  const s = segments(P(60, 61));
+  expect("1 semitone is not", s.runs.length === 1 && s.cracks.length === 0, J(s));
+}
+{
+  const pts: SirenPoint[] = [{ t: 0, midi: 60 }, { t: 0.015, midi: 60, gap: true }];
+  const s = segments(pts);
+  expect("gap marker splits, no crack", s.runs.length === 2 && s.cracks.length === 0, J(s));
+}
+{
+  const pts: SirenPoint[] = [];
+  for (let t = 0; t <= 4; t += 0.015) pts.push({ t, midi: 48 + (24 * t) / 4 });
+  const s = segments(pts);
+  expect("smooth 2-octave siren", s.runs.length === 1 && s.cracks.length === 0, J(s.cracks));
+}
+{
+  const pts: SirenPoint[] = [];
+  for (let t = 0; t <= 2; t += 0.015) pts.push({ t, midi: 67 + Math.sin(2 * Math.PI * 6 * t) });
+  expect("vibrato is not a crack", segments(pts).cracks.length === 0);
+}
+{
+  const v = viewSpan({ low: 50, high: 70 });
+  expect("view adds the margin", v.low === 48 && v.high === 72, J(v));
+  expect("bottom edge", midiToY(48, 48, 72, 200) === 200);
+  expect("top edge", midiToY(72, 48, 72, 200) === 0);
+  expect("above the view runs off the top", midiToY(74, 48, 72, 200) < 0);
+}
+
+done("siren");

@@ -1,0 +1,60 @@
+/**
+ * Siren strip (Support): the pure line logic. The sung pitch is kept as one point per tracker poll;
+ * the line breaks where the pitch dropped out (null), where capture resumed (a gap), and where it
+ * cracked (moved more than JUMP_SEMIS between two polls).
+ */
+
+/** More than this many semitones between two consecutive points is a crack (drawn red). */
+export const JUMP_SEMIS = 2;
+/** Strip speed: CSS pixels per second. */
+export const PX_PER_SEC = 30;
+/** Room above and below the voice range, semitones. */
+export const MARGIN_SEMIS = 2;
+/** At most this many points are kept (~10 minutes at one per 15 ms poll). */
+export const MAX_POINTS = 40000;
+
+export interface SirenPoint {
+  t: number;
+  midi: number | null;
+  /** Capture resumed at this point (after Pause or the microphone being off). */
+  gap?: true;
+}
+
+/** A stretch of consecutive pitched points, inclusive indices. */
+export interface Run {
+  from: number;
+  to: number;
+}
+
+/** Splits the points into drawable runs; `cracks` holds each index i whose jump from i-1 is a crack. */
+export function segments(points: SirenPoint[], jump = JUMP_SEMIS): { runs: Run[]; cracks: number[] } {
+  const runs: Run[] = [];
+  const cracks: number[] = [];
+  let open: Run | null = null;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p.midi === null) {
+      open = null;
+      continue;
+    }
+    const prev = i > 0 ? points[i - 1].midi : null;
+    const crack = !p.gap && prev !== null && Math.abs(p.midi - prev) > jump;
+    if (crack) cracks.push(i);
+    if (open && !p.gap && !crack) open.to = i;
+    else {
+      open = { from: i, to: i };
+      runs.push(open);
+    }
+  }
+  return { runs, cracks };
+}
+
+/** The pitch span the strip shows: the voice range plus the margin. */
+export function viewSpan(r: { low: number; high: number }): { low: number; high: number } {
+  return { low: r.low - MARGIN_SEMIS, high: r.high + MARGIN_SEMIS };
+}
+
+/** Height (px from the top) of a pitch; outside the span it runs off the edges, it is not clamped. */
+export function midiToY(midi: number, low: number, high: number, h: number): number {
+  return h - ((midi - low) / (high - low)) * h;
+}
