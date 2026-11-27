@@ -223,7 +223,7 @@ When a result looks wrong, **Diagnose** (above the pitch graph) checks the last 
 - **Latency correction**: lines up your pitch line with the notes. Use **Calibrate…** to measure it (see below), or adjust it by hand if your line always looks a little late or early.
 - **Microphone**: choose the input device.
 - **Playback sound**: the instrument for your part and for the other parts: piano (default), soft tone, organ, strings, or a choir singing "aah". Piano and choir are recorded (see Credits); the others are synthesised in the browser. The trainer's **Play note** and the starting note use your part's sound (the soft tone instead of piano, since a piano note dies away).
-- **Pitch detection → Change…**: choose how pitch is detected (see below).
+- **Pitch detection → Change…**: choose how pitch is detected (see below), and the **Smoothing**: Off, 0.1, 0.2 (default) or 0.4 s. Smoothing averages your pitch over that long, like a tuner's needle, so a held note reads as steady as on a tuner; everything uses the smoothed pitch, including the scoring. The average starts over at a change of more than 1.5 semitones, so note changes and register breaks stay sharp. Only the voice setup measures your range from the unsmoothed pitch.
 
 Use headphones. With speakers, the microphone also picks up the playback.
 

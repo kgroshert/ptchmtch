@@ -53,3 +53,64 @@ export class JumpFilter {
     return midi;
   }
 }
+
+/**
+ * Pitch smoothing (Settings → Pitch detection): a moving average over the last `windowSec`
+ * seconds, like a tuner's needle. Each result is reported at the mean time of the readings it
+ * averages, so lines stay aligned with notes. The average starts over at a gap, a dropout, or a
+ * change of more than SMOOTH_RESTART_CENTS (a new note or a crack), so steps stay sharp.
+ */
+export const SMOOTH_RESTART_CENTS = 150;
+export const SMOOTH_GAP_SEC = 0.1;
+
+export class PitchSmoother {
+  private win = 0;
+  private ts: number[] = [];
+  private ms: number[] = [];
+  private sumT = 0;
+  private sumM = 0;
+  private lastT = -Infinity;
+
+  get windowSec(): number {
+    return this.win;
+  }
+
+  set windowSec(s: number) {
+    this.win = Math.max(0, s);
+    this.reset();
+  }
+
+  /** Takes a reading at time `t`; returns the smoothed reading and the time it describes. */
+  push(t: number, midi: number | null): { time: number; midi: number | null } {
+    const gap = t - this.lastT > SMOOTH_GAP_SEC;
+    this.lastT = t;
+    if (this.win <= 0) return { time: t, midi };
+    if (midi === null) {
+      this.clear();
+      return { time: t, midi: null };
+    }
+    if (this.ts.length && (gap || Math.abs(midi - this.sumM / this.ms.length) * 100 > SMOOTH_RESTART_CENTS)) this.clear();
+    this.ts.push(t);
+    this.ms.push(midi);
+    this.sumT += t;
+    this.sumM += midi;
+    while (this.ts[0] < t - this.win - 1e-9) {
+      this.sumT -= this.ts.shift()!;
+      this.sumM -= this.ms.shift()!;
+    }
+    const n = this.ts.length;
+    return { time: this.sumT / n, midi: this.sumM / n };
+  }
+
+  reset(): void {
+    this.clear();
+    this.lastT = -Infinity;
+  }
+
+  private clear(): void {
+    this.ts = [];
+    this.ms = [];
+    this.sumT = 0;
+    this.sumM = 0;
+  }
+}

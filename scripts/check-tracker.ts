@@ -1,7 +1,7 @@
 /** Offline checks for the pitch tracker's jump filter. */
-import { JumpFilter } from "../src/pitch-filter";
+import { JumpFilter, PitchSmoother } from "../src/pitch-filter";
 import { findLost, type SupportFrame } from "../src/support-analysis";
-import { done, expect } from "./check-util";
+import { done, expect, rng } from "./check-util";
 
 const DT = 0.015;
 
@@ -71,6 +71,70 @@ const show = (a: (number | null)[]) => a.map((x) => (x === null ? "·" : x)).joi
   });
   const lost = findLost(frames, 0, frames.length - 1, -70, undefined, false, -50);
   expect("rumble isn't 'no pitch'", lost === null, JSON.stringify(lost));
+}
+
+// --- smoothing ---
+{
+  const sd = (a: number[]) => {
+    const m = a.reduce((x, y) => x + y, 0) / a.length;
+    return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length);
+  };
+  const rand = rng(7);
+  const sm = new PitchSmoother();
+  sm.windowSec = 0.2;
+  const ins: number[] = [];
+  const outs: number[] = [];
+  for (let i = 0; i < 400; i++) {
+    const v = 60 + (rand() - 0.5) * 0.4;
+    ins.push(v);
+    const o = sm.push(i * DT, v).midi!;
+    if (i >= 20) outs.push(o);
+  }
+  expect("smoothing calms jitter", sd(outs) < sd(ins) / 3, `${sd(outs).toFixed(4)} vs ${sd(ins).toFixed(4)}`);
+
+  const off = new PitchSmoother();
+  off.windowSec = 0;
+  let same = true;
+  for (let i = 0; i < 50; i++) {
+    const v = 60 + Math.sin(i);
+    const o = off.push(i * DT, v);
+    if (o.midi !== v || o.time !== i * DT) same = false;
+  }
+  expect("smoothing off passes through", same);
+
+  const st = new PitchSmoother();
+  st.windowSec = 0.2;
+  let after = 0;
+  for (let i = 0; i < 60; i++) {
+    const o = st.push(i * DT, i < 30 ? 60 : 62);
+    if (i === 30) after = o.midi!;
+  }
+  expect("step is sharp", after >= 61.9, `${after}`);
+
+  const tm = new PitchSmoother();
+  tm.windowSec = 0.2;
+  let outT = 0;
+  const ts: number[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i * DT;
+    const o = tm.push(t, 60);
+    if (i === 20) outT = o.time;
+  }
+  const tNow = 20 * DT;
+  for (let i = 0; i <= 20; i++) if (i * DT >= tNow - 0.2 - 1e-9) ts.push(i * DT);
+  const meanT = ts.reduce((a, b) => a + b, 0) / ts.length;
+  expect("time is the mean", Math.abs(outT - meanT) < 1e-9, `${outT} vs ${meanT}`);
+
+  const nu = new PitchSmoother();
+  nu.windowSec = 0.2;
+  for (let i = 0; i < 20; i++) nu.push(i * DT, 60);
+  nu.push(20 * DT, null);
+  expect("null restarts", nu.push(21 * DT, 61).midi === 61);
+
+  const gp = new PitchSmoother();
+  gp.windowSec = 0.2;
+  for (let i = 0; i < 20; i++) gp.push(i * DT, 60);
+  expect("gap restarts", gp.push(19 * DT + 0.2, 61).midi === 61);
 }
 
 done("tracker");

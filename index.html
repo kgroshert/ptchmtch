@@ -588,6 +588,16 @@
           <option value="4096">4096 samples: steadier, best for low voices, slower response</option>
         </select>
       </label>
+      <label class="stack">
+        Smoothing
+        <select id="detectSmooth">
+          <option value="0">Off: every reading as measured</option>
+          <option value="0.1">0.1 s</option>
+          <option value="0.2">0.2 s (default)</option>
+          <option value="0.4">0.4 s: steadiest, like a tuner's ultra-fine mode</option>
+        </select>
+        <span class="muted">Averages your pitch over this long, like a tuner's needle. Note changes stay sharp.</span>
+      </label>
       <div class="actions">
         <button id="detectReset" class="btn ghost">Reset to defaults</button>
         <span class="spacer"></span>

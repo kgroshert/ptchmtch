@@ -86,6 +86,8 @@ interface Prefs {
   pitchMethod: DetectorId;
   pitchThresholds: Partial<Record<DetectorId, number>>;
   pitchWindow: number;
+  /** Pitch smoothing window (s), 0 = off. */
+  pitchSmooth: number;
   /** Pitch tracker gate (RMS) for this device's microphone; set by Calibrate. */
   micGate: number;
   /** Playback sounds of the practised part and of the other parts. */
@@ -116,10 +118,14 @@ const DEFAULTS: Prefs = {
   pitchMethod: "mpm",
   pitchThresholds: {},
   pitchWindow: 2048,
+  pitchSmooth: 0.2,
   micGate: 0.008,
   soundMine: "piano",
   soundOthers: "piano",
 };
+
+/** The Smoothing choices in the Pitch detection dialog (s). */
+const SMOOTH_CHOICES = [0, 0.1, 0.2, 0.4];
 
 function loadPrefs(): Prefs {
   try {
@@ -127,6 +133,7 @@ function loadPrefs(): Prefs {
     const p: Prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("ptchmtch.prefs") || "{}"), loop: false };
     p.soundMine = toInstrument(p.soundMine);
     p.soundOthers = toInstrument(p.soundOthers);
+    if (!SMOOTH_CHOICES.includes(p.pitchSmooth)) p.pitchSmooth = DEFAULTS.pitchSmooth;
     return p;
   } catch {
     return { ...DEFAULTS };
@@ -494,7 +501,8 @@ function onSample(s: PitchSample): void {
   showLive(s.midi);
   // While the voice setup listens, the samples are its alone.
   if (voiceSetup.listening) {
-    voiceSetup.push(s);
+    // The voice setup measures your range: it takes the reading before smoothing.
+    voiceSetup.push({ ...s, midi: s.rawMidi });
     return;
   }
   trainer.push(s);
@@ -594,12 +602,14 @@ const thresholdOf = (id: DetectorId) => prefs.pitchThresholds[id] ?? detectorInf
 const detectionViews: (() => void)[] = [];
 
 function applyDetection(): void {
-  $("detectSummary").textContent = `${detectorInfo(prefs.pitchMethod).label}, window ${prefs.pitchWindow}`;
+  const smooth = prefs.pitchSmooth ? `smoothing ${prefs.pitchSmooth} s` : "no smoothing";
+  $("detectSummary").textContent = `${detectorInfo(prefs.pitchMethod).label}, window ${prefs.pitchWindow}, ${smooth}`;
   for (const v of detectionViews) v();
   if (!tracker) return;
   tracker.method = prefs.pitchMethod;
   for (const d of DETECTORS) tracker.thresholds[d.id] = thresholdOf(d.id);
   tracker.windowSize = prefs.pitchWindow;
+  if (tracker.smoothSec !== prefs.pitchSmooth) tracker.smoothSec = prefs.pitchSmooth;
   tracker.gate = prefs.micGate;
 }
 
@@ -656,6 +666,7 @@ function bindDetection(): void {
   const rows = $("detectRows");
   const slider = $<HTMLInputElement>("detectThreshold");
   const win = $<HTMLSelectElement>("detectWindow");
+  const smoothSel = $<HTMLSelectElement>("detectSmooth");
   /** Per method: times of the last 3 s of loud frames, and whether each was accepted. */
   let recent = new Map<DetectorId, { t: number; ok: boolean }[]>();
 
@@ -684,6 +695,7 @@ function bindDetection(): void {
     slider.value = String(thresholdOf(info.id));
     $("detectThresholdOut").textContent = thresholdOf(info.id).toFixed(2);
     win.value = String(prefs.pitchWindow);
+    smoothSel.value = String(prefs.pitchSmooth);
   };
 
   slider.addEventListener("input", () => {
@@ -697,10 +709,16 @@ function bindDetection(): void {
     applyDetection();
     recent = new Map();
   });
+  smoothSel.addEventListener("change", () => {
+    prefs.pitchSmooth = +smoothSel.value;
+    savePrefs();
+    applyDetection();
+  });
   $("detectReset").addEventListener("click", () => {
     prefs.pitchMethod = DEFAULTS.pitchMethod;
     prefs.pitchThresholds = {};
     prefs.pitchWindow = DEFAULTS.pitchWindow;
+    prefs.pitchSmooth = DEFAULTS.pitchSmooth;
     savePrefs();
     applyDetection();
   });

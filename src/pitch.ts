@@ -1,11 +1,13 @@
 import { DETECTORS, DetectorBank, PYinTracker, type DetectorId, type Estimate } from "./detectors";
-import { JumpFilter } from "./pitch-filter";
+import { JumpFilter, PitchSmoother } from "./pitch-filter";
 
 export interface PitchSample {
   /** AudioContext time at which this sound reached the microphone (centre of the analysis window). */
   time: number;
-  /** Fractional MIDI pitch, or null when no clear pitch was found. */
+  /** Fractional MIDI pitch (smoothed per Settings → Pitch detection), or null when no clear pitch was found. */
   midi: number | null;
+  /** The same reading before smoothing (after the jump filter and median), for measuring range and vibrato. */
+  rawMidi: number | null;
   /** Input level, 0..1 (RMS). */
   level: number;
   /** Level in the voice band (70–1500 Hz, RMS): what the pitch gate compares, so rumble and hiss count less. */
@@ -56,6 +58,7 @@ export class PitchTracker {
   private pyinOn = false;
   private history: (number | null)[] = [];
   private jump = new JumpFilter();
+  private smoother = new PitchSmoother();
 
   constructor(private ctx: AudioContext) {}
 
@@ -73,6 +76,16 @@ export class PitchTracker {
     if (this.bandAnalyser) this.bandAnalyser.fftSize = n;
     this.history = [];
     this.pyin.reset();
+    this.smoother.reset();
+  }
+
+  /** Smoothing window (s); 0 = off. Setting it restarts the averaging. */
+  get smoothSec(): number {
+    return this.smoother.windowSec;
+  }
+
+  set smoothSec(s: number) {
+    this.smoother.windowSec = s;
   }
 
   get active(): boolean {
@@ -110,6 +123,7 @@ export class PitchTracker {
     this.history = [];
     this.jump.reset();
     this.pyin.reset();
+    this.smoother.reset();
     this.timer = window.setInterval(() => this.poll(), 15);
   }
 
@@ -167,10 +181,15 @@ export class PitchTracker {
 
     if (this.method === "pyin") {
       // The decoded line is already smooth; report it at the time of the frame it describes.
-      if (pyinOut) this.onSample({ time: pyinOut.time, midi, level, voiceLevel });
+      if (pyinOut) {
+        const sm = this.smoother.push(pyinOut.time, midi);
+        this.onSample({ time: sm.time, midi: sm.midi, rawMidi: midi, level, voiceLevel });
+      }
       return;
     }
-    this.onSample({ time, midi: this.smooth(time, midi), level, voiceLevel });
+    const raw = this.smooth(time, midi);
+    const sm = this.smoother.push(time, raw);
+    this.onSample({ time: sm.time, midi: sm.midi, rawMidi: raw, level, voiceLevel });
   }
 
   /** Drops brief jumps (octave bursts), then a 3-point median against isolated glitches. */
