@@ -26,25 +26,45 @@ export interface Run {
   to: number;
 }
 
-/** Splits the points into drawable runs; `cracks` holds each index i whose jump from i-1 is a crack. */
-export function segments(points: SirenPoint[], jump = JUMP_SEMIS): { runs: Run[]; cracks: number[] } {
+/**
+ * Up to this many missing readings between two pitches still count as one move: the tracker's jump
+ * filter reports a big jump as no pitch until it has seen it confirmed (3 readings), so an octave
+ * flip arrives as pitch, null, null, pitch.
+ */
+export const BRIDGE_NULLS = 2;
+
+/** A crack: the line jumps from point `from` to point `to` (more than JUMP_SEMIS apart). */
+export interface Crack {
+  from: number;
+  to: number;
+}
+
+/** Splits the points into drawable runs, and finds the cracks (big jumps, also across a short dropout). */
+export function segments(points: SirenPoint[], jump = JUMP_SEMIS): { runs: Run[]; cracks: Crack[] } {
   const runs: Run[] = [];
-  const cracks: number[] = [];
+  const cracks: Crack[] = [];
   let open: Run | null = null;
+  let last = -1;
+  let nulls = 0;
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
     if (p.midi === null) {
       open = null;
+      nulls++;
+      // Capture resumed here (after Pause or the microphone being off): never bridge across it.
+      if (p.gap) last = -1;
       continue;
     }
-    const prev = i > 0 ? points[i - 1].midi : null;
+    const prev = last >= 0 && nulls <= BRIDGE_NULLS ? points[last].midi! : null;
     const crack = !p.gap && prev !== null && Math.abs(p.midi - prev) > jump;
-    if (crack) cracks.push(i);
+    if (crack) cracks.push({ from: last, to: i });
     if (open && !p.gap && !crack) open.to = i;
     else {
       open = { from: i, to: i };
       runs.push(open);
     }
+    last = i;
+    nulls = 0;
   }
   return { runs, cracks };
 }

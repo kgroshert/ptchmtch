@@ -207,9 +207,9 @@ export class SirenView {
     // Cracks: a thin red connector across the jump.
     g.strokeStyle = "#ff4d4d";
     g.lineWidth = 1;
-    for (const i of cracks) {
-      const p = vis[i];
-      const q = vis[i - 1];
+    for (const c of cracks) {
+      const p = vis[c.to];
+      const q = vis[c.from];
       const cx = Math.round(x(p.t)) + 0.5;
       g.beginPath();
       g.moveTo(cx, y(q.midi!));

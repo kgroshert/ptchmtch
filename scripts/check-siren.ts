@@ -11,7 +11,7 @@ const J = (x: unknown) => JSON.stringify(x);
 }
 {
   const s = segments(P(60, 63));
-  expect("3 semitones is a crack", J(s.cracks) === J([1]) && J(s.runs) === J([{ from: 0, to: 0 }, { from: 1, to: 1 }]), J(s));
+  expect("3 semitones is a crack", J(s.cracks) === J([{ from: 0, to: 1 }]) && J(s.runs) === J([{ from: 0, to: 0 }, { from: 1, to: 1 }]), J(s));
 }
 {
   const s = segments(P(60, 61));
@@ -39,6 +39,18 @@ const J = (x: unknown) => JSON.stringify(x);
   expect("bottom edge", midiToY(48, 48, 72, 200) === 200);
   expect("top edge", midiToY(72, 48, 72, 200) === 0);
   expect("above the view runs off the top", midiToY(74, 48, 72, 200) < 0);
+}
+
+// --- review fix: the tracker's jump filter turns the first readings of a big jump into nulls ---
+{
+  const s = segments(P(60, null, null, 72));
+  expect("octave flip through the jump filter is a crack", J(s.cracks) === J([{ from: 0, to: 3 }]) && s.runs.length === 2, J(s));
+  const d = segments(P(60, null, null, 61));
+  expect("a short dropout on the same pitch stays a gap", d.cracks.length === 0 && d.runs.length === 2, J(d));
+  const l = segments(P(60, null, null, null, null, 72));
+  expect("a longer dropout is a gap, not a crack", l.cracks.length === 0, J(l));
+  const g: SirenPoint[] = [{ t: 0, midi: 60 }, { t: 5, midi: null, gap: true }, { t: 5.015, midi: 72 }];
+  expect("no crack across a pause", segments(g).cracks.length === 0, J(segments(g)));
 }
 
 done("siren");
