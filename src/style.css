@@ -1425,12 +1425,6 @@ dialog.voice-setup [hidden] {
   opacity: 0.1;
 }
 
-.trainer-readout .vibrato {
-  font-size: 13px;
-  color: var(--muted);
-  min-height: 2.6em;
-}
-
 .roll-head .btn.on {
   color: var(--accent);
   border-color: var(--accent);

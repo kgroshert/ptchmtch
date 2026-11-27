@@ -1,6 +1,5 @@
 import { centsOff, statusColor, type NoteResult, type Settings, type TakeSample } from "./analysis";
 import { midiName, smoothTrace } from "./pitch";
-import { describeVibrato } from "./vibrato";
 import type { Measure, NoteEvent, Track } from "./score";
 
 export interface RollModel {
@@ -463,7 +462,6 @@ export class PitchRoll {
       if (r && r.status !== "missed")
         lines.push(`${r.cents > 0 ? "+" : ""}${Math.round(r.cents)}¢ median · ${Math.round(r.inTune * 100)}% in tune`);
       else if (r) lines.push("not enough voiced sound");
-      if (r?.vibrato) lines.push(describeVibrato(r.vibrato));
       const reps = m.repeats.get(ev.id);
       if (reps && reps.length > 1)
         lines.push(`last ${reps.length} passes: ${reps.map((c) => `${c > 0 ? "+" : ""}${Math.round(c)}¢`).join(", ")}`);

@@ -3,7 +3,6 @@ import type { MessaSession } from "./history";
 import { midiName } from "./pitch";
 import type { DrawView, Note, SupportExercise, SupportPrefs } from "./support";
 import type { VoiceRange } from "./voice";
-import { analyseVibrato, type Vibrato } from "./vibrato";
 import { BUMP_DB, DEFAULT_GATE_DB, findLost, foldOctave, median, smoothDb, voicedSpan, type LostReason, type SupportFrame } from "./support-analysis";
 
 export type MessaFrame = SupportFrame;
@@ -37,7 +36,6 @@ export interface MessaResult {
   meanCents: number | null;
   /** Where the voice stopped, cracked or lost its pitch while still sounding (first such place). */
   lost: { t: number; reason: LostReason } | null;
-  vibrato: Vibrato | null;
   /** Smoothed level per frame (for drawing), aligned with the frames passed in. */
   smooth: number[];
 }
@@ -130,9 +128,6 @@ export function analyseMessa(frames: SupportFrame[], floorDb: number, target: nu
   let r = p;
   while (l > a && level(l - 1) > 0.5) l--;
   while (r < b && level(r + 1) > 0.5) r++;
-  const loudPts = [];
-  for (let i = l; i <= r; i++) if (frames[i].cents !== null) loudPts.push({ time: frames[i].t, cents: frames[i].cents! });
-  const vibrato = analyseVibrato(loudPts);
 
   return {
     from,
@@ -153,7 +148,6 @@ export function analyseMessa(frames: SupportFrame[], floorDb: number, target: nu
     drift,
     meanCents,
     lost,
-    vibrato,
     smooth,
   };
 }
@@ -398,11 +392,6 @@ export class MessaExercise implements SupportExercise {
     }
     const held = r.to - r.from;
     if (held < r.target * 0.85) items.push({ ok: false, text: `<b>Held ${held.toFixed(1)} s</b> of ${r.target} s: plan the breath for the whole swell.` });
-    if (r.vibrato && (r.vibrato.kind === "vibrato" || r.vibrato.kind === "wobble"))
-      items.push({
-        ok: r.vibrato.kind === "vibrato",
-        text: `<b>${r.vibrato.kind === "vibrato" ? "Vibrato" : "Wobble"}</b> at the loud part: ${r.vibrato.rate.toFixed(1)}/s, ±${Math.round(r.vibrato.extent)}¢.`,
-      });
     const good = items.filter((i) => i.ok).length;
     const head = good === items.length ? "A clean swell" : good >= items.length - 1 ? "Nearly there" : "Some things to work on";
     return `<h3>${head}</h3><ul class="mv-findings">${items.map((i) => `<li class="${i.ok ? "ok" : "warn"}">${i.text}</li>`).join("")}</ul>`;

@@ -41,7 +41,7 @@ The menu bar has three pages, **Score** (singing from a score: everything below)
 - **Bars**: type the first and last bar to practise, or drag across the bar numbers above the pitch graph. **All** selects the whole piece. Clicking in the score doesn't change the selection, so double-clicking a note only opens the trainer. **Loop** repeats the selection.
 - **Loop** is off whenever you open the app.
 - **Only my part** hides the other parts' staves in the score, for more room. For a voice inside a piano part, only the staff it is written on is kept.
-- **Pitch graph**: while playing, the graph scrolls along with the music, keeping the playhead at about a third of its width. The line is drawn lightly smoothed (over about 50 ms, never across a change of note), so it shows the pitch you're heard at rather than every wobble; scoring uses the unsmoothed pitch. Drag the handle between the score and the graph to make the graph taller (double-click it to reset). **↕ Fit** fits the pitch axis to the notes in view, for taller rows and thicker lines; switch it off to see the part's whole range. The mouse wheel scrolls in time and ⌘/Ctrl + wheel zooms in time. To zoom the pitch axis, use the wheel over the note names, or ⌥/Alt + wheel anywhere; drag the note names to move up or down, and double-click them to reset.
+- **Pitch graph**: while playing, the graph scrolls along with the music, keeping the playhead at about a third of its width. The line is drawn lightly smoothed (over about 50 ms, never across a change of note), so it shows the pitch you're heard at rather than every wobble; scoring uses the pitch as tracked (with the Smoothing from Settings). Drag the handle between the score and the graph to make the graph taller (double-click it to reset). **↕ Fit** fits the pitch axis to the notes in view, for taller rows and thicker lines; switch it off to see the part's whole range. The mouse wheel scrolls in time and ⌘/Ctrl + wheel zooms in time. To zoom the pitch axis, use the wheel over the note names, or ⌥/Alt + wheel anywhere; drag the note names to move up or down, and double-click them to reset.
 - **Hide graph while playing** (G) gives the score the whole window during playback. The graph comes back when playback ends or you pause.
 - **Count-in** gives one bar of clicks before playback starts; **Starting note** plays your first note during the count-in.
 - **Microphone** (M) turns on pitch detection. The readout next to it works as a tuner even when nothing is playing.
@@ -56,7 +56,7 @@ The **Audiation** page (the Echo trainer) trains hearing a phrase in your head a
 2. **Listen**: a short phrase plays (piano by default; change it under *Phrase sound*).
 3. **Hold it in your mind**: a silence of 1.5–4 s, longer at higher levels (other notes in between would disturb the memory; silence doesn't).
 4. **Sing it back**, in your own time. Only the notes count, not when you start or how long each note is: the answer is split into the phrase's notes wherever they fall, and each note is judged on its steady middle (the way into and out of it is left out). The answer ends after about a second of silence, or press Enter / **Done**.
-5. The result: each note right and in tune (within your tolerance), right but out of tune (within 50 cents), or wrong (with the note you sang), plus your line against the targets. The phrase plays again so you can compare. If not every note was in tune, the same phrase comes again, up to 3 more times (*Repeat until in tune*; **New phrase** skips ahead). With **Repeat on wobble** (off, 1 lenient, 2, 3 strict) a note that is in tune but unsteady also brings the phrase back. Steadiness is measured without the way into and out of the note: the spread of the pitch around its centre and the largest swing away from it (level 1 allows a spread of ±22¢ and a swing of 70¢, level 2 ±14¢ and 50¢, level 3 ±9¢ and 35¢). An even vibrato never counts as wobble. A wobbly note is marked orange with its spread. **Repeat on slide** works the same way for landing: how long a note takes from its start until it settles within ±20¢ (or your tolerance, if wider) of its pitch for 0.1 s, and whether it came from above or below. Only a start at least 40¢ off counts as sliding in; level 1 allows 0.3 s, level 2 0.2 s, level 3 0.12 s. The note card then says e.g. "slid in from above · 0.4 s" (any slide over 0.3 s is shown even with the setting off), and the Echo history tracks the average landing time. **Practice again** (Space) runs one more listen-and-sing round on the same phrase whenever you like. Unticking *Continue automatically* takes effect at once, so you can stay on a phrase and practise it by hand; **Next round** (Enter) moves on.
+5. The result: each note right and in tune (within your tolerance), right but out of tune (within 50 cents), or wrong (with the note you sang), plus your line against the targets. The phrase plays again so you can compare. If not every note was in tune, the same phrase comes again, up to 3 more times (*Repeat until in tune*; **New phrase** skips ahead). With **Repeat on wobble** (off, 1 lenient, 2, 3 strict) a note that is in tune but unsteady also brings the phrase back. Steadiness is measured without the way into and out of the note: the spread of the pitch around its centre and the largest swing away from it (level 1 allows a spread of ±22¢ and a swing of 70¢, level 2 ±14¢ and 50¢, level 3 ±9¢ and 35¢). A wobbly note is marked orange with its spread. **Repeat on slide** works the same way for landing: how long a note takes from its start until it settles within ±20¢ (or your tolerance, if wider) of its pitch for 0.1 s, and whether it came from above or below. Only a start at least 40¢ off counts as sliding in; level 1 allows 0.3 s, level 2 0.2 s, level 3 0.12 s. The note card then says e.g. "slid in from above · 0.4 s" (any slide over 0.3 s is shown even with the setting off), and the Echo history tracks the average landing time. **Practice again** (Space) runs one more listen-and-sing round on the same phrase whenever you like. Unticking *Continue automatically* takes effect at once, so you can stay on a phrase and practise it by hand; **Next round** (Enter) moves on.
 
 No pitch is shown while you sing, so you learn to judge by ear (live feedback helps at first but makes you depend on it). With **Rate yourself first** you say how it sounded (flat, in tune, sharp, wrong notes) before you see the result, and the session counts how often you heard it right.
 
@@ -112,7 +112,6 @@ The **Support** page trains breath support with messa di voce: one sustained not
   - overall **sharp/flat**;
   - **where control gave out**: the voice stopped for 0.12 s, the pitch cracked (jumped more than 80 cents), or the pitch was lost while the voice still sounded (a red line on the graph; coming from and fading into silence at the ends doesn't count);
   - whether you held the full length;
-  - **vibrato** or wobble in the loud part.
 
 Pitch readings a whole octave off the note are treated as detection errors (phone microphones often hear low notes an octave too high) and moved back to the note's octave, on the graph and in the analysis, so they don't count as cracks. Volume is relative: it depends on the microphone and your distance to it, so keep the same distance to compare swells and days. Very soft singing (below the microphone threshold, −42 dB of full scale unless calibrated) is too quiet for the pitch tracker, so the pitch line starts a little after the volume line, which is normal. Each session (until you stop, change the note or length, or leave the page) goes into **History**.
 
@@ -120,7 +119,7 @@ Pitch readings a whole octave off the note are treated as detection errors (phon
 
 Switch the Support page to **Glide** for slow glides: start on a low note, glide slowly and evenly up a **third** or a **fifth** (*Interval*) and back down. You may hold the top note a while before coming down. The pace is yours: around 10 s each way is a good start, but speed is never judged. The low note sits so that the whole glide is in the middle of your voice's range; ▲ ▼ move it. **Hear** plays the low note, the top note and the low note again; **Start** plays low and top, then you breathe in while the room's noise is measured, and sing. The cue under the graph follows what you sing (*Start on…*, *Glide up…*, *Back down…*, *Land on…*), and a round ends after a second of silence.
 
-The pitch lane spans the glide, with the low and top note marked and the notes in between as faint landmarks. After each glide the graph zooms to the glide and draws dashed straight lines between where you actually left the first note, reached the top, left it and arrived at the last note (with a level line where you held the top); wavering, a false start or a dip before the rise, and wobbles after landing, aren't part of the glide: evenness is measured against those, on pitch smoothed over about 0.4 s so that vibrato (even a wide one) doesn't count, and with the first moments of the onset and the release left out, so a scoop in or a fall-off at the end isn't judged. The result says how even the way up and the way down were (in cents), the largest drift and the note it was near (a drift in the middle of the glide often means something moved, like the tongue or jaw), stalls and jumps, whether you reached the top note and landed back on the low one, and whether the volume stayed level (sags and swells of 3 dB or more, measured against the glide's own level, and when a sag came with a drift). Pitch readings a whole octave away from the glide are treated as detection errors (phone microphones often hear low notes an octave too high) and moved back into the glide's octave, on the graph and in the analysis. The times up and down, how long you held the top, and vibrato are shown for information only; if you held the top, "reached the top note" is judged on the held pitch. Each session goes into the **Glides** History tab.
+The pitch lane spans the glide, with the low and top note marked and the notes in between as faint landmarks. After each glide the graph zooms to the glide and draws dashed straight lines between where you actually left the first note, reached the top, left it and arrived at the last note (with a level line where you held the top); wavering, a false start or a dip before the rise, and wobbles after landing, aren't part of the glide: evenness is measured against those, on pitch smoothed over about 0.4 s so that vibrato (even a wide one) doesn't count, and with the first moments of the onset and the release left out, so a scoop in or a fall-off at the end isn't judged. The result says how even the way up and the way down were (in cents), the largest drift and the note it was near (a drift in the middle of the glide often means something moved, like the tongue or jaw), stalls and jumps, whether you reached the top note and landed back on the low one, and whether the volume stayed level (sags and swells of 3 dB or more, measured against the glide's own level, and when a sag came with a drift). Pitch readings a whole octave away from the glide are treated as detection errors (phone microphones often hear low notes an octave too high) and moved back into the glide's octave, on the graph and in the analysis. The times up and down and how long you held the top are shown for information only; if you held the top, "reached the top note" is judged on the held pitch. Each session goes into the **Glides** History tab.
 
 ### Resonance (Support)
 
@@ -149,21 +148,11 @@ Double-click a note in the score (any part) or in the pitch graph to practise th
 - a live cents readout ("In tune", "A little flat", …)
 - how long you've held the note in tune, your longest hold, and the share in tune over the last 5 seconds
 
-**Stop** (Enter) stops listening, freezes the graph and shows the take's results on the left: share in tune, mean deviation, whether you were flat or sharp on average, steadiness (spread around your own average), longest hold, time sung and vibrato. **Start** clears the graph for a new take. **Play note** (Space) sounds the target note continuously. **Previous** and **Next** (← →) step through the notes of the part. The trainer turns the microphone on if it's off.
+**Stop** (Enter) stops listening, freezes the graph and shows the take's results on the left: share in tune, mean deviation, whether you were flat or sharp on average, steadiness (spread around your own average), longest hold and time sung. **Start** clears the graph for a new take. **Play note** (Space) sounds the target note continuously. **Previous** and **Next** (← →) step through the notes of the part. The trainer turns the microphone on if it's off.
 
 ### Vibrato
 
-Every note held for at least 0.6 s is checked for vibrato. Its rate (Hz), width (± cents) and regularity (how evenly it repeats) are measured, and the note is classed as:
-
-| Class | What it means |
-| --- | --- |
-| even vibrato | about 5–7.5 Hz, up to about ±110¢: the healthy range in singing research (Seashore, Sundberg, Prame) |
-| wobble | slower than about 4.8 Hz or wider than about ±110¢; typical of tired or ageing voices and too much pressure |
-| fast vibrato (bleat) | faster than about 7.5 Hz |
-| straight tone | less than ±15¢ of movement |
-| unsteady pitch | moving, but without a regular oscillation |
-
-On notes with vibrato, tolerance and onsets are judged on the **centre** of the vibrato (averaged over one cycle), since that's the pitch listeners hear. Short notes borrow the vibrato rate of the singer's recent notes. Hover over a note in the graph to see its vibrato. The note trainer shows your vibrato live, and judges "held in tune" on its centre.
+Vibrato isn't judged at the moment: with Smoothing on it is averaged away. It will come back as its own exercise in Support, measured on the unsmoothed pitch.
 
 ### Precision across loop passes
 
@@ -173,9 +162,9 @@ When you loop a section, each note's pitch is compared across passes. **Precisio
 
 **History** has eight tabs. Each one has a chart where you can pick the metric, plus a table; the bin icon at the end of a row deletes that entry (e.g. a test). Charts with a typical healthy range show it as a shaded band.
 
-- **Run-throughs**: each time you sing the whole piece to the end with the microphone on. Metrics: score (0–100), share in tune (by note length), mean deviation, vibrato rate, width and regularity, and the share of notes with a wobble. A message after each run compares it with the last one.
+- **Run-throughs**: each time you sing the whole piece to the end with the microphone on. Metrics: score (0–100), share in tune (by note length), and mean deviation. A message after each run compares it with the last one.
 - **Loop practice**: recorded when you stop after at least three passes of a loop. Metrics: accuracy of your best pass (average deviation; passes with fewer than 80% of the notes sung don't count) and spread between passes (precision). The message compares it with your last session on the same bars.
-- **Long notes**: every note practised in the trainer for at least 2 seconds of singing, across all pieces. Metrics: share in tune, longest hold, mean deviation and vibrato.
+- **Long notes**: every note practised in the trainer for at least 2 seconds of singing, across all pieces. Metrics: share in tune, longest hold, and mean deviation.
 - **Syllables**: the same, for the Syllables mode, on its own ladder of 9 levels.
 - **Chords**: the same, for the Chords mode, on its own ladder of 6 levels.
 - **Messa di voce**: each Support session: mean and best dynamic range, evenness, how far the peak was off-centre, the pitch change from soft to loud, the share of the length held, and how many swells lost control.
@@ -187,7 +176,7 @@ Each note in a run scores up to 100 points:
 - 62.5% for how close its median pitch is (0¢ gives full points, 100¢ or more gives none)
 - 37.5% for the share of the note held within tolerance
 
-The run score weighs each note by its length, so a whole note counts as much as four quarter notes. The same goes for the share in tune, the mean deviation, and loop accuracy and spread. Vibrato is counted per note. Notes you didn't sing count as 0. Runs where less than 30% of the notes were sung aren't recorded. History is kept in this browser's local storage, so it survives reloads but not clearing site data, and it isn't shared between browsers or computers.
+The run score weighs each note by its length, so a whole note counts as much as four quarter notes. The same goes for the share in tune, the mean deviation, and loop accuracy and spread. Notes you didn't sing count as 0. Runs where less than 30% of the notes were sung aren't recorded. History is kept in this browser's local storage, so it survives reloads but not clearing site data, and it isn't shared between browsers or computers.
 
 ### Recording on the pitch graph
 
@@ -262,12 +251,12 @@ Calibrate again whenever you change headphones or microphone.
 | `src/player.ts` | Web Audio scheduler and a simple built-in synth. Handles per-part volume, count-in, metronome and looping. Maps audio time to score position. |
 | `src/pitch.ts` | Microphone input, with browser voice processing turned off. |
 | `src/detectors.ts` | Pitch detection methods: McLeod ([pitchy](https://github.com/ianprime0509/pitchy)), YIN, pYIN (with online fixed-lag Viterbi decoding), harmonic spectrum and cepstrum. |
-| `src/analysis.ts` | Scores each note (median deviation, share in tune, coverage, vibrato) and computes precision across passes. |
+| `src/analysis.ts` | Scores each note (median deviation, share in tune, coverage) and computes precision across passes. |
 | `src/roll.ts` | The pitch graph (canvas). |
 | `src/trainer.ts` | Single-note pitch trainer. |
 | `src/exercises.ts` | Generates the practice scores (scales and warm-ups) as MusicXML. |
 | `src/calibration.ts` | Latency calibration: plays the beats, detects syllable onsets, computes the correction. |
-| `src/vibrato.ts` | Vibrato rate, width, regularity and classification; vibrato centre line. |
+| `src/vibrato.ts` | Vibrato rate, width, regularity and classification (kept for the coming Vibrato exercise; not used at the moment). |
 | `src/diagnosis.ts` | Take diagnosis: timing fit, octave slips, worst notes. |
 | `src/recording.ts` | Pitch tracking of audio files and their alignment to the score. |
 | `src/history.ts` | Stores runs, loop sessions and trainer sessions in local storage; charts and tables. |

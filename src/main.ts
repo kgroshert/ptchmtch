@@ -8,7 +8,6 @@ import {
   runScore,
   statusColor,
   summarize,
-  summarizeVibrato,
   noteScore,
   weakRanges,
   type WeakRange,
@@ -49,7 +48,6 @@ import { DETECTORS, type DetectorId } from "./detectors";
 import { INSTRUMENTS, Player, toInstrument, type Instrument } from "./player";
 import { PitchRoll } from "./roll";
 import { Score, type NoteEvent, type Track } from "./score";
-import { oscillates } from "./vibrato";
 import { PitchTrainer } from "./trainer";
 import { EXERCISES, KEYS, generateExercise, type ExerciseId } from "./exercises";
 import { loadProfile, rangeText, voiceRange } from "./voice";
@@ -177,8 +175,6 @@ let passMedians = new Map<number, number[]>();
 let passAccuracies: number[] = [];
 /** Whether the current playback loops (the checkbox may change while playing). */
 let playLoop = false;
-/** Vibrato rate of the singer's most recent notes that had one, for judging short notes. */
-let singerRate: number | null = null;
 let playhead: number | null = null;
 /** Where Play continues after a stop (null = from the start of the selection). */
 let resumeBeat: number | null = null;
@@ -249,7 +245,6 @@ function selectTrack(key: string | null): void {
   passMedians = new Map();
   passAccuracies = [];
   resumeBeat = null;
-  singerRate = null;
   current = [];
   previous = [];
   if (prefs.onlyMyPart) {
@@ -539,8 +534,7 @@ function finishPass(beat: number): void {
   let changed = false;
   while (pendingIdx < pending.length && done(pending[pendingIdx])) {
     const ev = pending[pendingIdx++];
-    const r = evaluate(ev, current, settings(), singerRate);
-    if (r.vibrato) singerRate = oscillates(r.vibrato) ? r.vibrato.rate : null;
+    const r = evaluate(ev, current, settings());
     results.set(ev.id, r);
     passResults.set(ev.id, r);
     if (r.status !== "missed") passMedians.set(ev.id, [...(passMedians.get(ev.id) ?? []), r.cents]);
@@ -804,12 +798,10 @@ function bindTrainerDetection(): void {
 function recordRun(): void {
   if (!track || !tracker?.active) return;
   if (range.from !== 0 || range.to !== score.measures.length - 1) return;
-  const rs = track.events.map((ev) => passResults.get(ev.id)).filter((r): r is NoteResult => !!r);
   const s = summarize(track.events, passResults);
   if (s.sung < track.events.length * 0.3) return; // not really a run-through
   const key = runsKey(score.fingerprint, track.key);
   const before = loadRows<Run>(key);
-  const vib = summarizeVibrato(rs);
   const run: Run = {
     date: Date.now(),
     score: runScore(track.events, passResults),
@@ -821,11 +813,6 @@ function recordRun(): void {
     meanCents: s.meanCents,
     speed: prefs.speed,
     toleranceCents: prefs.toleranceCents,
-    vibratoNotes: vib.analysed,
-    vibratoRate: vib.rate,
-    vibratoExtent: vib.extent,
-    vibratoRegularity: vib.regularity,
-    wobbleShare: vib.analysed ? vib.counts.wobble / vib.analysed : null,
   };
   addRow(key, run);
   const prev = before[before.length - 1];
@@ -949,9 +936,9 @@ function openHistory(): void {
     else renderView<LoopSession>(body, loopsKey(score.fingerprint, track.key), LOOP_VIEW);
   }
   $("historyNote").textContent = {
-    runs: "A run is recorded when you sing the whole piece to the end with the microphone on. Each note scores up to 100: half for how close its pitch is, 30% for staying within tolerance, 20% for a clean entry. Vibrato is measured on notes held for at least 0.6 s; the shaded band is the typical healthy range.",
+    runs: "A run is recorded when you sing the whole piece to the end with the microphone on. Each note scores up to 100: 62.5% for how close its pitch is, 37.5% for staying within tolerance.",
     loops: "A loop session is recorded when you stop after at least three passes of a looped selection. Accuracy is how far the notes were off on average in your best pass (passes with fewer than 80% of the notes sung don't count). Spread shows how differently each note came out from pass to pass (precision).",
-    notes: "A session is recorded for each note you practise in the trainer for at least 2 seconds of singing. Vibrato is measured on the longest uninterrupted stretch.",
+    notes: "A session is recorded for each note you practise in the trainer for at least 2 seconds of singing.",
     messa: "A session is recorded when you stop, change the note or length, or leave the page, if you sang at least one swell. Range: the loudest point above the softer of the two soft ends. Evenness: how far the volume strayed from a steady rise and fall. Volume is relative to the microphone, so compare sessions sung at the same distance.",
     glide: "A session is recorded when you stop, switch exercise, change the voice, glide or interval, or leave the page, if you sang at least one glide up and back down. Evenness: how far the pitch strayed from a straight, even glide between where you started, turned and landed, in cents. Speed isn't judged: the pace is yours. Volume steadiness: how much the volume varied around its own level.",
     chords: "A session is recorded as for Echo, in the Chords mode, whether the chords came on their own or in a key (shown with each session). Only the first try of each chord counts. Octaves count here: a note sung an octave off is wrong, even with Ignore octave on.",
@@ -1124,22 +1111,6 @@ function updateSummary(): void {
   const pitch = `${bars}: ${Math.round(s.goodShare * 100)}% within ±${prefs.toleranceCents}¢ (${s.good}/${s.notes} notes) · ${s.sung} sung · mean deviation ${Math.round(s.meanAbsCents)}¢ · ${tend}`;
 
   const extra: string[] = [];
-  const vib = summarizeVibrato(rs);
-  if (vib.analysed) {
-    const c = vib.counts;
-    const kinds = [
-      c.vibrato && `${c.vibrato} even`,
-      c.wobble && `${c.wobble} wobble`,
-      c.fast && `${c.fast} fast`,
-      c.straight && `${c.straight} straight`,
-      c.unsteady && `${c.unsteady} unsteady`,
-    ].filter(Boolean);
-    const avg =
-      vib.rate !== null
-        ? ` · ${vib.rate.toFixed(1)} Hz, ±${Math.round(vib.extent!)}¢, ${Math.round(vib.regularity! * 100)}% regular`
-        : "";
-    extra.push(`Vibrato on ${vib.analysed} held notes: ${kinds.join(", ")}${avg}`);
-  }
   const inRangeIds = new Set(inRange.map((ev) => ev.id));
   const p = precision(new Map([...passMedians].filter(([id]) => inRangeIds.has(id))), weightOf);
   if (p) extra.push(`Precision: notes varied ±${p.spread.toFixed(1)}¢ between ${p.passes} passes`);
@@ -1789,7 +1760,7 @@ function rescore(): void {
     const { start, end } = rangeBeats();
     const last = current[current.length - 1].beat;
     for (const ev of track.events) {
-      if (ev.start >= start && ev.end <= end && ev.end <= last) results.set(ev.id, evaluate(ev, current, settings(), singerRate));
+      if (ev.start >= start && ev.end <= end && ev.end <= last) results.set(ev.id, evaluate(ev, current, settings()));
     }
   }
   paintTrack();

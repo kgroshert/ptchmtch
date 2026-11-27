@@ -8,7 +8,6 @@ import type { GlideSession } from "./history";
 import { midiName } from "./pitch";
 import type { DrawView, Note, SupportExercise, SupportPrefs } from "./support";
 import type { VoiceRange } from "./voice";
-import { analyseVibrato, type Vibrato } from "./vibrato";
 import { BUMP_DB, DEFAULT_GATE_DB, findLost, foldOctave, median, smoothDb, voicedSpan, type LostReason, type SupportFrame } from "./support-analysis";
 
 /** A drift from the even line larger than this is flagged, cents. */
@@ -73,7 +72,6 @@ export interface GlideResult {
   volumeDev: number;
   bumps: { t: number; kind: "sag" | "surge"; db: number; near: number }[];
   lost: { t: number; reason: LostReason } | null;
-  vibrato: Vibrato | null;
   /** Smoothed pitch per frame (null where unknown), for drawing. */
   smoothCents: (number | null)[];
   /** Smoothed level per frame, dB. */
@@ -442,10 +440,6 @@ export function analyseGlide(frames: SupportFrame[], floorDb: number, interval: 
     for (let k = bumps.length - 1; k >= 0; k--) if (bumps[k].t > lost.t - 0.2 && bumps[k].t < lost.t + 0.6) bumps.splice(k, 1);
   }
 
-  // Vibrato over the way up (trends are removed by the analyser).
-  const pts: { time: number; cents: number }[] = [];
-  if (up) for (let i = s; i <= upEnd; i++) if (frames[i].cents !== null && sc[i] !== null) pts.push({ time: t(i), cents: frames[i].cents! });
-  const vibrato = analyseVibrato(pts);
 
   return {
     from,
@@ -461,7 +455,6 @@ export function analyseGlide(frames: SupportFrame[], floorDb: number, interval: 
     volumeDev,
     bumps,
     lost,
-    vibrato,
     smoothCents: sc,
     smooth,
   };
@@ -771,8 +764,6 @@ export class GlideExercise implements SupportExercise {
       ok: null,
       text: `Up ${sec(r.up.to - r.up.from)}, down ${sec(r.down.to - r.down.from)}${r.hold ? `; paused at the top ${sec(r.hold.to - r.hold.from)}` : ""}.`,
     });
-    if (r.vibrato && (r.vibrato.kind === "vibrato" || r.vibrato.kind === "wobble"))
-      items.push({ ok: null, text: `${r.vibrato.kind === "vibrato" ? "Vibrato" : "Wobble"}: ${r.vibrato.rate.toFixed(1)}/s, ±${Math.round(r.vibrato.extent)}¢.` });
     const head = good === judged.length ? "An even glide" : good >= judged.length - 1 ? "Nearly there" : "Some things to work on";
     const cls = (ok: boolean | null) => (ok === null ? "info" : ok ? "ok" : "warn");
     return `<h3>${head}</h3><ul class="mv-findings">${items.map((i) => `<li class="${cls(i.ok)}">${i.text}</li>`).join("")}</ul>`;

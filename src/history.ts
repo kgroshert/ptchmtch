@@ -1,5 +1,4 @@
 import { midiName } from "./pitch";
-import { HEALTHY_RATE, vibratoLabel, type Vibrato } from "./vibrato";
 
 /** One complete run-through of a piece. */
 export interface Run {
@@ -17,13 +16,6 @@ export interface Run {
   /** Playback speed in percent of the notated tempo. */
   speed: number;
   toleranceCents: number;
-  // Vibrato over the notes long enough to analyse (absent in runs recorded before it existed).
-  vibratoNotes?: number;
-  vibratoRate?: number | null;
-  vibratoExtent?: number | null;
-  vibratoRegularity?: number | null;
-  /** Share of analysed notes with a wobble. */
-  wobbleShare?: number | null;
 }
 
 /** A looped section sung several times in a row. */
@@ -53,8 +45,6 @@ export interface TrainerSession {
   inTune: number;
   longestHold: number;
   meanAbsCents: number;
-  /** Vibrato of the longest uninterrupted stretch. */
-  vibrato: Vibrato | null;
 }
 
 /** A session in the Echo trainer (first tries of each phrase only). */
@@ -192,7 +182,7 @@ export interface Metric<T> {
   better?: "higher" | "lower";
   /** Fixed axis range; otherwise fitted to the data. */
   range?: [number, number];
-  /** Shaded target zone, e.g. the healthy vibrato rate. */
+  /** Shaded target zone, e.g. a healthy range. */
   band?: [number, number];
   digits?: number;
 }
@@ -220,10 +210,6 @@ export const RUN_VIEW: View<Run> = {
     { label: "Score", unit: "", value: (r) => r.score, better: "higher", range: [0, 100] },
     { label: "In tune (by note length)", unit: "%", value: (r) => (r.goodShare != null ? r.goodShare * 100 : r.notes ? (r.good / r.notes) * 100 : null), better: "higher", range: [0, 100] },
     { label: "Mean deviation", unit: "¢", value: (r) => r.meanAbsCents, better: "lower" },
-    { label: "Vibrato rate", unit: " Hz", value: (r) => r.vibratoRate, band: HEALTHY_RATE, digits: 1 },
-    { label: "Vibrato width", unit: "¢", value: (r) => r.vibratoExtent, band: [50, 100] },
-    { label: "Vibrato regularity", unit: "%", value: (r) => (r.vibratoRegularity == null ? null : r.vibratoRegularity * 100), better: "higher", range: [0, 100] },
-    { label: "Notes with wobble", unit: "%", value: (r) => (r.wobbleShare == null ? null : r.wobbleShare * 100), better: "lower", range: [0, 100] },
   ],
   columns: [
     { label: "When", cell: (r) => fmtDate(r.date) },
@@ -231,8 +217,6 @@ export const RUN_VIEW: View<Run> = {
     { label: "In tune", cell: (r) => `${r.goodShare != null ? `${pct(r.goodShare)} · ` : ""}${r.good}/${r.notes} notes <small>±${r.toleranceCents}¢</small>` },
     { label: "Mean dev.", cell: (r) => `${Math.round(r.meanAbsCents)}¢` },
     { label: "Tendency", cell: (r) => `${signed(r.meanCents)}¢` },
-    { label: "Vibrato", cell: (r) => (r.vibratoRate == null ? "–" : `${r.vibratoRate.toFixed(1)} Hz ±${Math.round(r.vibratoExtent ?? 0)}¢`) },
-    { label: "Wobble", cell: (r) => pct(r.wobbleShare) },
     { label: "Tempo", cell: (r) => `${r.speed}%` },
   ],
 };
@@ -260,9 +244,6 @@ export const TRAINER_VIEW: View<TrainerSession> = {
     { label: "In tune", unit: "%", value: (r) => r.inTune * 100, better: "higher", range: [0, 100] },
     { label: "Longest hold", unit: " s", value: (r) => r.longestHold, better: "higher", digits: 1 },
     { label: "Mean deviation", unit: "¢", value: (r) => r.meanAbsCents, better: "lower" },
-    { label: "Vibrato rate", unit: " Hz", value: (r) => (osc(r.vibrato) ? r.vibrato!.rate : null), band: HEALTHY_RATE, digits: 1 },
-    { label: "Vibrato width", unit: "¢", value: (r) => (osc(r.vibrato) ? r.vibrato!.extent : null), band: [50, 100] },
-    { label: "Vibrato regularity", unit: "%", value: (r) => (osc(r.vibrato) ? r.vibrato!.regularity * 100 : null), better: "higher", range: [0, 100] },
   ],
   columns: [
     { label: "When", cell: (r) => fmtDate(r.date) },
@@ -270,15 +251,6 @@ export const TRAINER_VIEW: View<TrainerSession> = {
     { label: "In tune", cell: (r) => pct(r.inTune), strong: true },
     { label: "Longest hold", cell: (r) => num(r.longestHold, 1, " s") },
     { label: "Mean dev.", cell: (r) => `${Math.round(r.meanAbsCents)}¢` },
-    {
-      label: "Vibrato",
-      cell: (r) =>
-        !r.vibrato
-          ? "–"
-          : osc(r.vibrato)
-            ? `${vibratoLabel(r.vibrato)} <small>${r.vibrato.rate.toFixed(1)} Hz ±${Math.round(r.vibrato.extent)}¢</small>`
-            : vibratoLabel(r.vibrato),
-    },
   ],
 };
 
@@ -363,10 +335,6 @@ export const GLIDE_VIEW: View<GlideSession> = {
     { label: "Lost control", cell: (r) => `${r.lost}/${r.rounds}` },
   ],
 };
-
-function osc(v: Vibrato | null): boolean {
-  return !!v && (v.kind === "vibrato" || v.kind === "wobble" || v.kind === "fast");
-}
 
 /**
  * Renders the rows stored under `key`: a metric picker, a chart of that metric over time and a

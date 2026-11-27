@@ -1,13 +1,4 @@
 import type { NoteEvent } from "./score";
-import {
-  analyseVibrato,
-  centreLine,
-  longestRun,
-  oscillates,
-  type PitchPoint,
-  type Vibrato,
-  type VibratoKind,
-} from "./vibrato";
 
 export interface TakeSample {
   beat: number;
@@ -26,8 +17,6 @@ export interface NoteResult {
   /** Share of the note's duration with a detected pitch. */
   coverage: number;
   status: NoteStatus;
-  /** Vibrato of the held part; null when it was too short to analyse. */
-  vibrato: Vibrato | null;
 }
 
 export interface Settings {
@@ -48,11 +37,8 @@ export function statusColor(status: NoteStatus): string {
   return { good: "#1f9d55", close: "#d08700", off: "#d13b3b", missed: "#8a8f98" }[status];
 }
 
-/**
- * `singerRate` is the vibrato rate seen on the singer's recent notes: short notes can't show their own
- * vibrato reliably, but are still judged on its centre line when the singer uses one.
- */
-export function evaluate(ev: NoteEvent, samples: TakeSample[], s: Settings, singerRate: number | null = null): NoteResult {
+/** Judges one note from the (smoothed) pitch samples sung over it. */
+export function evaluate(ev: NoteEvent, samples: TakeSample[], s: Settings): NoteResult {
   const dur = ev.end - ev.start;
   // Ignore the attack and the very end, where every singer glides.
   const from = ev.start + Math.min(0.35, dur * 0.2);
@@ -63,29 +49,14 @@ export function evaluate(ev: NoteEvent, samples: TakeSample[], s: Settings, sing
   const devs = body.map((x) => x.cents).filter((c): c is number => c !== null);
   const coverage = body.length ? devs.length / body.length : 0;
   if (devs.length < 3 || coverage < 0.3)
-    return { cents: 0, inTune: 0, coverage, status: "missed", vibrato: null };
-
-  const vibrato = analyseVibrato(longestRun(body.map((x) => (x.cents === null ? null : (x as PitchPoint)))));
-  // With vibrato, judge the centre of the oscillation rather than its peaks. Short notes fall back
-  // to the whole note (attack included), then to the singer's recent vibrato rate.
-  let rate = oscillates(vibrato) ? vibrato.rate : null;
-  if (!rate && !vibrato) {
-    const whole = samples
-      .filter((x) => x.beat >= ev.start && x.beat <= ev.end)
-      .map((x): PitchPoint | null => (x.midi === null ? null : { time: x.time, cents: centsOff(x.midi, ev.midi, s.octaveFree) }));
-    const v = analyseVibrato(longestRun(whole));
-    // Only borrow the singer's rate when the note is too short to tell either way.
-    rate = v ? (oscillates(v) ? v.rate : null) : singerRate;
-  }
-  const smoothSec = rate ? 1 / rate : 0;
-  const judged = smoothSec ? centreLine(body, smoothSec).filter((c): c is number => c !== null) : devs;
+    return { cents: 0, inTune: 0, coverage, status: "missed" };
 
   devs.sort((a, b) => a - b);
   const cents = devs[Math.floor(devs.length / 2)];
-  const inTune = judged.filter((d) => Math.abs(d) <= s.toleranceCents).length / judged.length;
+  const inTune = devs.filter((d) => Math.abs(d) <= s.toleranceCents).length / devs.length;
   const a = Math.abs(cents);
   const status: NoteStatus = a <= s.toleranceCents ? "good" : a <= s.toleranceCents * 2 ? "close" : "off";
-  return { cents, inTune, coverage, status, vibrato };
+  return { cents, inTune, coverage, status };
 }
 
 export interface Summary {
@@ -207,25 +178,6 @@ export function weakRanges(
     out.push({ from, to, score: len ? sum / len : 0, lost: 100 * len - sum });
   }
   return out.sort((a, b) => b.lost - a.lost).map(({ from, to, score }) => ({ from, to, score }));
-}
-
-export interface VibratoSummary {
-  /** Notes long enough to analyse. */
-  analysed: number;
-  counts: Record<VibratoKind, number>;
-  /** Means over notes that had an oscillation (vibrato, wobble or fast); null if none. */
-  rate: number | null;
-  extent: number | null;
-  regularity: number | null;
-}
-
-export function summarizeVibrato(results: NoteResult[]): VibratoSummary {
-  const vs = results.map((r) => r.vibrato).filter((v): v is Vibrato => v !== null);
-  const counts: Record<VibratoKind, number> = { straight: 0, vibrato: 0, wobble: 0, fast: 0, unsteady: 0 };
-  for (const v of vs) counts[v.kind]++;
-  const osc = vs.filter((v) => v.kind === "vibrato" || v.kind === "wobble" || v.kind === "fast");
-  const mean = (f: (v: Vibrato) => number) => (osc.length ? osc.reduce((a, v) => a + f(v), 0) / osc.length : null);
-  return { analysed: vs.length, counts, rate: mean((v) => v.rate), extent: mean((v) => v.extent), regularity: mean((v) => v.regularity) };
 }
 
 export interface Precision {

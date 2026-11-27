@@ -9,7 +9,6 @@ import { fillVoiceSelect, onProfileChange, voiceRange, type VoiceChoice, type Vo
 import { INSTRUMENTS, toInstrument, type Instrument } from "./player";
 import type { EchoSession } from "./history";
 import { midiName, type PitchSample } from "./pitch";
-import { analyseVibrato } from "./vibrato";
 import { CHORD_LEVELS, chordRound, describeChordLevel, spelledName, type ChordContext, type ChordRound } from "./chords";
 
 // --- levels and phrases ----------------------------------------------------
@@ -193,8 +192,6 @@ export interface SungNote {
    */
   spread: number | null;
   swing: number | null;
-  /** An even, healthy vibrato: its swing is wanted, not a wobble. */
-  vibrato: boolean;
   /**
    * Landing: seconds from the start of the note until it settles near its pitch, and where it
    * came from ("above"/"below") if it slid in noticeably; null landing if it never settled.
@@ -257,14 +254,14 @@ const EDGE_OUT = 0.1;
 
 /** Whether a sung note wobbles more than strictness `level` (1 lenient … 3 strict) allows. */
 export function isWobbly(n: SungNote, level: number): boolean {
-  if (level <= 0 || n.sung === null || n.spread === null || n.swing === null || n.vibrato) return false;
+  if (level <= 0 || n.sung === null || n.spread === null || n.swing === null) return false;
   const [spread, swing] = WOBBLE_LIMITS[Math.min(level, 3)];
   return n.spread > spread || n.swing > swing;
 }
 
 /** Spread and largest swing (cents) of a held stretch around `centre`, after a 3-point median against glitches. */
-function steadiness(points: { time: number; midi: number }[], centre: number): Pick<SungNote, "spread" | "swing" | "vibrato"> {
-  if (points.length < 6 || points[points.length - 1].time - points[0].time < 0.15) return { spread: null, swing: null, vibrato: false };
+function steadiness(points: { time: number; midi: number }[], centre: number): Pick<SungNote, "spread" | "swing"> {
+  if (points.length < 6 || points[points.length - 1].time - points[0].time < 0.15) return { spread: null, swing: null };
   const dev = points.map((p) => (p.midi - centre) * 100);
   const med = dev.map((_, i) => {
     const w = dev.slice(Math.max(0, i - 1), i + 2).sort((a, b) => a - b);
@@ -273,8 +270,7 @@ function steadiness(points: { time: number; midi: number }[], centre: number): P
   const mean = med.reduce((a, b) => a + b, 0) / med.length;
   const spread = Math.sqrt(med.reduce((a, b) => a + (b - mean) ** 2, 0) / med.length);
   const swing = Math.max(...med.map(Math.abs));
-  const v = analyseVibrato(points.map((p, i) => ({ time: p.time, cents: med[i] })));
-  return { spread, swing, vibrato: v?.kind === "vibrato" };
+  return { spread, swing };
 }
 
 /** Shorter than this, a note counts as not sung. */
@@ -294,7 +290,7 @@ export function judgeAnswer(frames: { time: number; midi: number | null }[], tar
   const t0 = frames[0]?.time ?? 0;
   const missedAll = () =>
     targets.map((target) => ({
-      target, sung: null, cents: 0, status: "missed" as NoteStatus, from: 0, to: 0, spread: null, swing: null, vibrato: false, landing: null, slideFrom: null,
+      target, sung: null, cents: 0, status: "missed" as NoteStatus, from: 0, to: 0, spread: null, swing: null, landing: null, slideFrom: null,
     }));
   if (voiced.length < K * 4) return missedAll();
   const F = voiced.length;
@@ -346,7 +342,7 @@ export function judgeAnswer(frames: { time: number; midi: number | null }[], tar
     for (let f = 0; f < F; f++) if (owner[f] === n) idx.push(f);
     const from = idx.length ? voiced[idx[0]].time - t0 : 0;
     const to = idx.length ? voiced[idx[idx.length - 1]].time - t0 : 0;
-    const none = { spread: null, swing: null, vibrato: false, landing: null, slideFrom: null };
+    const none = { spread: null, swing: null, landing: null, slideFrom: null };
     if (to - from < MIN_NOTE_SEC * 0.6) return { target, sung: null, cents: 0, status: "missed" as NoteStatus, from, to, ...none };
     // Leave out the start (the way in) and the end (the way out to the next note).
     const steady = idx.slice(Math.floor(idx.length * 0.25), Math.max(Math.floor(idx.length * 0.25) + 1, Math.ceil(idx.length * 0.85)));
@@ -1307,13 +1303,11 @@ export class EchoTrainer {
             : n.status === "off"
               ? `sang ${midiName(n.sung)}`
               : `${n.cents > 0 ? "+" : ""}${Math.round(n.cents)}¢`;
-        // Steadiness: shown when wobble counts, or for an even vibrato.
+        // Steadiness: shown when wobble counts.
         const steady =
           n.spread === null || n.swing === null
             ? ""
-            : n.vibrato
-              ? `<span class="echo-steady">even vibrato</span>`
-              : wobble
+            : wobble
                 ? `<span class="echo-steady${isWobbly(n, wobble) ? " wobbly" : ""}" title="Spread ±${Math.round(n.spread)}¢, largest swing ${Math.round(n.swing)}¢">${isWobbly(n, wobble) ? "wobbly" : "steady"} ±${Math.round(n.spread)}¢</span>`
                 : "";
         // Landing: shown when slides count, and for any long slide.

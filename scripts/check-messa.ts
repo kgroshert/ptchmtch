@@ -64,7 +64,6 @@ const run = (f: MessaFrame[]) => analyseMessa(f, -70, 10)!;
 }
 {
   const r = run(make({ vib: true }));
-  expect("vibrato detected", r.vibrato?.kind === "vibrato", JSON.stringify(r.vibrato));
 }
 // A fade that ends right at the edge of the noise floor, with level jitter: no false break.
 for (let s = 0; s < 5; s++) {

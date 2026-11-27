@@ -1,7 +1,6 @@
 import { centsOff, statusColor, type Settings } from "./analysis";
 import type { TrainerSession } from "./history";
 import { midiName, smoothTrace, type PitchSample } from "./pitch";
-import { analyseVibrato, describeVibrato, oscillates, type PitchPoint } from "./vibrato";
 
 export interface TrainerTarget {
   midi: number;
@@ -12,19 +11,15 @@ export interface TrainerTarget {
 interface Point {
   time: number;
   cents: number | null;
-  /** The pitch as judged: the vibrato centre while a vibrato is detected, else the raw pitch. */
-  judged: number | null;
 }
 
 /** Seconds shown across the graph. */
 const SPAN_SEC = 60;
 const RANGE_CENTS = 150;
 const STEADY_SEC = 5;
-/** Live vibrato is measured over this much of the current held stretch. */
-const VIBRATO_SEC = 1.5;
 /** Practice shorter than this isn't recorded. */
 const MIN_SESSION_SEC = 2;
-/** A dropout longer than this ends a held stretch. */
+/** A dropout longer than this ends a stretch of singing. */
 const MAX_GAP = 0.06;
 
 /** Live view of the sung pitch against a single target note. */
@@ -41,8 +36,6 @@ export class PitchTrainer {
   private points: Point[] = [];
   private streakStart: number | null = null;
   private best = 0;
-  /** One vibrato cycle while a vibrato is detected, else 0 (judge the raw pitch). */
-  private cycleSec = 0;
   private toneOn = false;
   private listening = true;
   /** Time of the first sample of the current take, and when it was stopped. */
@@ -54,8 +47,6 @@ export class PitchTrainer {
   private absCentsSec = 0;
   private centsSec = 0;
   private sqCentsSec = 0;
-  private held: PitchPoint[] = [];
-  private longestHeld: PitchPoint[] = [];
   private raf = 0;
   private ctx: CanvasRenderingContext2D;
   private $ = (id: string) => this.dlg.querySelector<HTMLElement>(`#${id}`)!;
@@ -124,8 +115,6 @@ export class PitchTrainer {
     this.streakStart = null;
     this.best = 0;
     this.voicedSec = this.inTuneSec = this.absCentsSec = this.centsSec = this.sqCentsSec = 0;
-    this.held = [];
-    this.longestHeld = [];
     this.takeStart = this.takeEnd = null;
     this.showListening();
   }
@@ -138,7 +127,6 @@ export class PitchTrainer {
       return;
     }
     this.takeEnd = this.points[this.points.length - 1]?.time ?? null;
-    this.endHeld();
     this.renderResult();
     this.flush();
     this.showListening();
@@ -162,7 +150,6 @@ export class PitchTrainer {
     }
     const mean = this.centsSec / v;
     const sd = Math.sqrt(Math.max(0, this.sqCentsSec / v - mean * mean));
-    const vib = analyseVibrato(this.longestHeld);
     const kpi = (value: string, label: string) =>
       `<div class="kpi${value.length > 14 ? " long" : ""}"><b>${value}</b>${label}</div>`;
     el.innerHTML =
@@ -173,7 +160,6 @@ export class PitchTrainer {
       kpi(`±${Math.round(sd)}¢`, "steadiness (spread around your average)") +
       kpi(`${this.best.toFixed(1)} s`, "longest hold in tune") +
       kpi(`${v.toFixed(1)} s`, `sung${total ? ` of ${total.toFixed(1)} s` : ""}`) +
-      kpi(vib ? describeVibrato(vib) : "–", "vibrato (longest held stretch)") +
       (v < MIN_SESSION_SEC ? `<p class="muted">Too short to be saved in the history.</p>` : "");
   }
 
@@ -187,31 +173,20 @@ export class PitchTrainer {
     const cents = s.midi === null ? null : centsOff(s.midi, this.target.midi, this.settings.octaveFree);
     const prev = this.points[this.points.length - 1];
 
-    // Session totals and the current uninterrupted held stretch (for vibrato).
-    const last = this.held[this.held.length - 1];
-    if (cents === null || (last && s.time - last.time > MAX_GAP)) this.endHeld();
-    let judged = cents;
-    if (cents !== null) {
-      this.held.push({ time: s.time, cents });
-      if (this.cycleSec) {
-        // Average over the last vibrato cycle: listeners hear the centre as the pitch.
-        const recent = this.held.filter((p) => p.time > s.time - this.cycleSec);
-        judged = recent.reduce((a, p) => a + p.cents, 0) / recent.length;
-      }
-      if (prev?.cents != null && s.time - prev.time <= MAX_GAP) {
-        const dt = s.time - prev.time;
-        this.voicedSec += dt;
-        this.absCentsSec += Math.abs(judged!) * dt;
-        this.centsSec += judged! * dt;
-        this.sqCentsSec += judged! * judged! * dt;
-        if (Math.abs(judged!) <= this.settings.toleranceCents) this.inTuneSec += dt;
-      }
+    // Session totals (the pitch is already smoothed per Settings → Pitch detection).
+    if (cents !== null && prev?.cents != null && s.time - prev.time <= MAX_GAP) {
+      const dt = s.time - prev.time;
+      this.voicedSec += dt;
+      this.absCentsSec += Math.abs(cents) * dt;
+      this.centsSec += cents * dt;
+      this.sqCentsSec += cents * cents * dt;
+      if (Math.abs(cents) <= this.settings.toleranceCents) this.inTuneSec += dt;
     }
-    this.points.push({ time: s.time, cents, judged });
+    this.points.push({ time: s.time, cents });
     const cutoff = s.time - SPAN_SEC - 1;
     while (this.points.length && this.points[0].time < cutoff) this.points.shift();
 
-    const inTune = judged !== null && Math.abs(judged) <= this.settings.toleranceCents;
+    const inTune = cents !== null && Math.abs(cents) <= this.settings.toleranceCents;
     if (inTune) {
       this.streakStart ??= s.time;
       this.best = Math.max(this.best, s.time - this.streakStart);
@@ -220,14 +195,8 @@ export class PitchTrainer {
     }
   }
 
-  private endHeld(): void {
-    if (this.held.length > this.longestHeld.length) this.longestHeld = this.held;
-    this.held = [];
-  }
-
   /** Reports the practice on the current note, if there was enough of it. */
   private flush(): void {
-    this.endHeld();
     if (!this.target || this.voicedSec < MIN_SESSION_SEC) return;
     this.onSession({
       date: Date.now(),
@@ -237,7 +206,6 @@ export class PitchTrainer {
       inTune: this.inTuneSec / this.voicedSec,
       longestHold: this.best,
       meanAbsCents: this.absCentsSec / this.voicedSec,
-      vibrato: analyseVibrato(this.longestHeld),
     });
     this.voicedSec = 0; // reported once
   }
@@ -313,7 +281,7 @@ export class PitchTrainer {
     ctx.textBaseline = "middle";
     ctx.lineWidth = 3;
     ctx.lineCap = "round";
-    // Drawn smoothed (in semitones, so wobble within a semitone is averaged); judged values stay raw.
+    // Drawn smoothed (in semitones, so wobble within a semitone is averaged); the numbers use the samples as they come.
     const first = Math.max(0, pts.findIndex((p) => x(p.time) >= LEFT) - 5);
     const shown = pts.slice(first);
     const line = smoothTrace(
@@ -326,7 +294,7 @@ export class PitchTrainer {
       const ya = line[i - 1];
       const yb = line[i];
       if (ya === null || yb === null || b.time - a.time > 0.1 || x(a.time) < LEFT) continue;
-      ctx.strokeStyle = statusColor(this.classify(b.judged ?? b.cents!));
+      ctx.strokeStyle = statusColor(this.classify(b.cents!));
       ctx.beginPath();
       ctx.moveTo(x(a.time), y(ya * 100));
       ctx.lineTo(x(b.time), y(yb * 100));
@@ -337,8 +305,8 @@ export class PitchTrainer {
 
     // Readout
     const last = pts[pts.length - 1];
-    // The number and colour follow the judged pitch; the dot sits on the raw trace.
-    const cents = last?.judged ?? null;
+    // The number and colour follow the pitch; the dot sits on the trace.
+    const cents = last?.cents ?? null;
     const big = this.$("trCents");
     const state = this.$("trState");
     if (cents === null) {
@@ -361,10 +329,6 @@ export class PitchTrainer {
     const recent = pts.filter((p) => p.time >= now - STEADY_SEC && p.cents !== null);
     const share = recent.length ? recent.filter((p) => Math.abs(p.cents!) <= tol).length / recent.length : null;
     const streak = this.streakStart !== null && last ? last.time - this.streakStart : 0;
-    const recentHeld = this.held.filter((p) => p.time >= now - VIBRATO_SEC);
-    const vib = analyseVibrato(recentHeld);
-    this.cycleSec = oscillates(vib) ? 1 / vib.rate : 0;
-    this.$("trVibrato").textContent = vib ? `Vibrato: ${describeVibrato(vib)}` : "Vibrato: hold the note to measure";
     this.$("trStats").innerHTML =
       `<div><b>${streak.toFixed(1)} s</b> held in tune</div>` +
       `<div><b>${this.best.toFixed(1)} s</b> longest hold</div>` +
