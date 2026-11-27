@@ -53,4 +53,14 @@ const J = (x: unknown) => JSON.stringify(x);
   expect("no crack across a pause", segments(g).cracks.length === 0, J(segments(g)));
 }
 
+// --- autoscale: the view grows to fit what you sang (falsetto above a baritone range) ---
+{
+  const v = viewSpan({ low: 45, high: 64 }, { low: 50, high: 75.4 });
+  expect("grows to fit a high note, with a semitone to spare", v.low === 43 && v.high === 77, J(v));
+  const d = viewSpan({ low: 45, high: 64 }, { low: 38.6, high: 60 });
+  expect("grows down too", d.low === 37 && d.high === 66, J(d));
+  const n = viewSpan({ low: 45, high: 64 }, null);
+  expect("nothing sung: the voice range", n.low === 43 && n.high === 66, J(n));
+}
+
 done("siren");

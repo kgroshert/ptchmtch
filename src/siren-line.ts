@@ -69,9 +69,15 @@ export function segments(points: SirenPoint[], jump = JUMP_SEMIS): { runs: Run[]
   return { runs, cracks };
 }
 
-/** The pitch span the strip shows: the voice range plus the margin. */
-export function viewSpan(r: { low: number; high: number }): { low: number; high: number } {
-  return { low: r.low - MARGIN_SEMIS, high: r.high + MARGIN_SEMIS };
+/**
+ * The pitch span the strip shows: the voice range plus the margin, grown to fit the pitches in view
+ * (with a semitone to spare), so falsetto above the voice type still shows on the strip.
+ */
+export function viewSpan(r: { low: number; high: number }, seen: { low: number; high: number } | null = null): { low: number; high: number } {
+  const low = r.low - MARGIN_SEMIS;
+  const high = r.high + MARGIN_SEMIS;
+  if (!seen) return { low, high };
+  return { low: Math.min(low, Math.floor(seen.low) - 1), high: Math.max(high, Math.ceil(seen.high) + 1) };
 }
 
 /** Height (px from the top) of a pitch; outside the span it runs off the edges, it is not clamped. */

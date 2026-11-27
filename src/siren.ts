@@ -140,7 +140,29 @@ export class SirenView {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = "#000";
     g.fillRect(0, 0, cw, ch);
-    const { low, high } = viewSpan(this.range());
+    // Only the points in view (plus one either side, so lines reach the edges).
+    const n = this.points.length;
+    const right = n ? this.points[n - 1].t - this.offset : 0;
+    const x = (t: number) => cw - (right - t) * PX_PER_SEC;
+    let vis: SirenPoint[] = [];
+    if (n) {
+      let a = n - 1;
+      while (a > 0 && x(this.points[a].t) > LABEL_GUTTER) a--;
+      let b = n - 1;
+      while (b > 0 && x(this.points[b - 1].t) > cw) b--;
+      vis = this.points.slice(a, b + 1);
+    }
+    // The scale grows to fit what is in view (falsetto above the voice type, say).
+    let seen: { low: number; high: number } | null = null;
+    for (const p of vis) {
+      if (p.midi === null) continue;
+      if (!seen) seen = { low: p.midi, high: p.midi };
+      else {
+        if (p.midi < seen.low) seen.low = p.midi;
+        if (p.midi > seen.high) seen.high = p.midi;
+      }
+    }
+    const { low, high } = viewSpan(this.range(), seen);
     const y = (m: number) => midiToY(m, low, high, ch);
 
     // Semitone lines, stronger on each C, with C names at the left.
@@ -159,16 +181,7 @@ export class SirenView {
       }
     }
 
-    const n = this.points.length;
     if (!n) return;
-    const right = this.points[n - 1].t - this.offset;
-    const x = (t: number) => cw - (right - t) * PX_PER_SEC;
-    // Only the points in view (plus one either side, so lines reach the edges).
-    let a = n - 1;
-    while (a > 0 && x(this.points[a].t) > LABEL_GUTTER) a--;
-    let b = n - 1;
-    while (b > 0 && x(this.points[b - 1].t) > cw) b--;
-    const vis = this.points.slice(a, b + 1);
     const { runs, cracks } = segments(vis);
 
     g.save();

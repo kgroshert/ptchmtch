@@ -134,7 +134,7 @@ A live spectrogram strip, like the ones in singing videos: time runs from right 
 
 ### Siren (Support)
 
-A warm-up view for sirens: slide on a hum, an "ng" or a lip trill from low to high and back, and watch your pitch as one line scrolling from right to left. The strip spans your whole voice range (from **Voice**, including My voice) plus two semitones either side, with a line on every semitone and the Cs named.
+A warm-up view for sirens: slide on a hum, an "ng" or a lip trill from low to high and back, and watch your pitch as one line scrolling from right to left. The strip spans your whole voice range (from **Voice**, including My voice) plus two semitones either side, with a line on every semitone and the Cs named. When you go beyond it (falsetto above a baritone range, say), the strip grows to fit what's in view, and shrinks back once that has scrolled off.
 
 - Where the pitch drops out, the line has a gap. Where it cracks (jumps more than 2 semitones between two readings, about 15 ms), a thin red tick marks the jump, so register breaks stand out from gaps.
 - There's no target and no grading. **Pause** freezes the strip; drag it to look back; **Play** goes back to live, with a grey line where the break was. Nothing is saved: the strip is cleared when you leave the page or switch exercise.
