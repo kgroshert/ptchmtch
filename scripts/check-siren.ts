@@ -1,4 +1,5 @@
 /** Offline checks for the Siren strip's line: runs, cracks, gaps and the vertical scale. */
+import { circleReading } from "../src/pitch-circle";
 import { midiToY, segments, viewSpan, type SirenPoint } from "../src/siren-line";
 import { done, expect } from "./check-util";
 
@@ -61,6 +62,20 @@ const J = (x: unknown) => JSON.stringify(x);
   expect("grows down too", d.low === 37 && d.high === 66, J(d));
   const n = viewSpan({ low: 45, high: 64 }, null);
   expect("nothing sung: the voice range", n.low === 43 && n.high === 66, J(n));
+}
+
+// --- the pitch circle ---
+{
+  const TAU = 2 * Math.PI;
+  const c = circleReading(60);
+  expect("circle at C", c.nearest === 60 && c.cents === 0 && c.angle === 0, J(c));
+  expect("circle between notes", Math.abs(circleReading(61.5).angle - (1.5 / 12) * TAU) < 1e-9);
+  const bc = circleReading(71.6);
+  expect("circle at B→C", bc.nearest === 72 && bc.cents === -40 && bc.angle > (11.5 / 12) * TAU, J(bc));
+  const sh = circleReading(60.4);
+  expect("circle sharp", sh.nearest === 60 && sh.cents === 40, J(sh));
+  const lo = circleReading(35.5).angle;
+  expect("circle low notes", lo >= 0 && lo < TAU && Math.abs(lo - (11.5 / 12) * TAU) < 1e-9, `${lo}`);
 }
 
 done("siren");
