@@ -172,6 +172,7 @@
             <button data-ex="messa" title="One note: soft, swell to loud, fade back to soft">Messa di voce</button>
             <button data-ex="glide" title="Glide slowly up a third or fifth and back down, evenly">Glide</button>
             <button data-ex="resonance" title="See your overtones: sing a note one way, then another, and compare">Resonance</button>
+            <button data-ex="siren" title="Slide through your range and watch the line: look for gaps and cracks">Siren</button>
           </div>
           <button id="mvHear" class="btn ghost" title="Play the note(s)">Hear</button>
           <button id="mvStart" class="btn primary" title="Start, stop, or go again (Enter)">Start</button>
@@ -191,6 +192,7 @@
           <label data-for="resonance" title="The vowel you sing (shown on the strip)">Vowel <select id="rsVowel"></select></label>
           <label data-for="resonance" title="What you are trying: written above the next note you sing">Tag <select id="rsTag"></select></label>
           <button data-for="resonance" id="rsPause" class="btn ghost small" type="button">Pause</button>
+          <button data-for="siren" id="siPause" class="btn ghost small" type="button">Pause</button>
         </div>
         <div id="mvStage" class="echo-stage mv-stage" tabindex="-1">
           <div id="mvPhase" class="echo-phase"></div>
@@ -201,6 +203,11 @@
             <div id="rsMicOff" class="rs-micoff" hidden>Turn the microphone on to see your voice</div>
           </div>
           <p data-for="resonance" class="muted rs-hint">Colours depend on the microphone and distance: compare takes sung the same way, at the same distance.</p>
+          <div data-for="siren" class="rs-wrap">
+            <canvas id="siCanvas" class="rs-canvas"></canvas>
+            <div id="siMicOff" class="rs-micoff" hidden>Turn the microphone on to see your voice</div>
+          </div>
+          <p data-for="siren" class="muted rs-hint">Sing a siren on a hum, an 'ng' or a lip trill, low to high and back. Gaps mean the pitch dropped out; red ticks mean it jumped.</p>
           <button id="mvDone" class="btn" hidden>Done</button>
           <div id="mvResult" class="echo-result" hidden>
             <div id="mvResultBody"></div>
@@ -221,6 +228,7 @@
           way, change the Tag, sing it another way, and compare the two: a ringing, carrying voice is bright between the dashed
           lines (2–4 kHz). The ticks on the left mark where this note's overtones belong. Pause freezes the strip; drag it to
           look back.</span>
+          <span data-for="siren">Time runs from right to left, pitch goes up. Pause freezes the strip; drag it to look back.</span>
         </p>
       </div>
     </section>

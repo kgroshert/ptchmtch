@@ -1663,7 +1663,16 @@ dialog.detect {
 .support.rs-mode #mvHint,
 .support.rs-mode #mvResult,
 .support.rs-mode #mvDone,
-.support.rs-mode #mvStats {
+.support.rs-mode #mvStats,
+.support.si-mode #mvStart,
+.support.si-mode #mvCanvas,
+.support.si-mode #mvPhase,
+.support.si-mode #mvHint,
+.support.si-mode #mvResult,
+.support.si-mode #mvDone,
+.support.si-mode #mvStats,
+.support.si-mode .mv-note,
+.support.si-mode #mvHear {
   display: none !important;
 }
 
