@@ -173,7 +173,7 @@ When you loop a section, each note's pitch is compared across passes. **Precisio
 
 **History** has eight tabs. Each one has a chart where you can pick the metric, plus a table; the bin icon at the end of a row deletes that entry (e.g. a test). Charts with a typical healthy range show it as a shaded band.
 
-- **Run-throughs**: each time you sing the whole piece to the end with the microphone on. Metrics: score (0–100), share in tune (by note length), mean deviation, clean onsets, vibrato rate, width and regularity, and the share of notes with a wobble. A message after each run compares it with the last one.
+- **Run-throughs**: each time you sing the whole piece to the end with the microphone on. Metrics: score (0–100), share in tune (by note length), mean deviation, vibrato rate, width and regularity, and the share of notes with a wobble. A message after each run compares it with the last one.
 - **Loop practice**: recorded when you stop after at least three passes of a loop. Metrics: accuracy of your best pass (average deviation; passes with fewer than 80% of the notes sung don't count) and spread between passes (precision). The message compares it with your last session on the same bars.
 - **Long notes**: every note practised in the trainer for at least 2 seconds of singing, across all pieces. Metrics: share in tune, longest hold, mean deviation and vibrato.
 - **Syllables**: the same, for the Syllables mode, on its own ladder of 9 levels.
@@ -184,11 +184,10 @@ When you loop a section, each note's pitch is compared across passes. **Precisio
 
 Each note in a run scores up to 100 points:
 
-- 50% for how close its median pitch is (0¢ gives full points, 100¢ or more gives none)
-- 30% for the share of the note held within tolerance
-- 20% for a clean entry (half for a slide, none if it never settled)
+- 62.5% for how close its median pitch is (0¢ gives full points, 100¢ or more gives none)
+- 37.5% for the share of the note held within tolerance
 
-The run score weighs each note by its length, so a whole note counts as much as four quarter notes. The same goes for the share in tune, the mean deviation, and loop accuracy and spread. Onsets and vibrato are counted per note. Notes you didn't sing count as 0. Runs where less than 30% of the notes were sung aren't recorded. History is kept in this browser's local storage, so it survives reloads but not clearing site data, and it isn't shared between browsers or computers.
+The run score weighs each note by its length, so a whole note counts as much as four quarter notes. The same goes for the share in tune, the mean deviation, and loop accuracy and spread. Vibrato is counted per note. Notes you didn't sing count as 0. Runs where less than 30% of the notes were sung aren't recorded. History is kept in this browser's local storage, so it survives reloads but not clearing site data, and it isn't shared between browsers or computers.
 
 ### Recording on the pitch graph
 
@@ -208,14 +207,13 @@ When a result looks wrong, **Diagnose** (above the pitch graph) checks the last 
 - **Timing**: shifts your pitch line up to ±400 ms against the score and finds where it fits best. If a shift helps a lot, you sang consistently early or late, or the latency setting is off, and it suggests a latency correction.
 - **Octave**: lists notes sung, or detected, about an octave away from the target, and shows the mean deviation without them.
 - **Typical deviation**: compares the median with the mean, so you can tell whether a few far-off notes pull the result down.
-- **Furthest off**: the notes with the largest deviation, with what was sung, the onset and the note length.
+- **Furthest off**: the notes with the largest deviation, with what was sung and the note length.
 
 **Export take…** saves the take (notes, results, settings and every pitch sample) as a JSON file, for example to report a scoring problem.
 
 ### Settings
 
 - **Tolerance**: ±10 to ±50 cents.
-- **Clean onset**: how quickly a note must be on pitch to count as hit cleanly (60–250 ms).
 - **Ignore octave**: counts singing in another octave as correct, e.g. a tenor part sung an octave up.
 - **Microphone threshold**: pitch is only detected above this input level (−42 dB of full scale by default), so room noise isn't mistaken for notes. Phone microphones are often quieter than that when you sing, so no pitch shows even though the volume moves. **Calibrate…** measures the room's quiet for 2 seconds and sets the threshold 10 dB above it (between −75 and −30 dB); **Reset** goes back to −42 dB. Each device keeps its own. The threshold is compared to the level in the voice band (70–1500 Hz), so low rumble and hiss count less than your voice; the level bar and Messa di voce still show the full input. The Pitch detection window shows that voice level against the threshold while you sing.
 - Brief jumps in the pitch line are dropped: a reading more than 7 semitones from the note you are on only counts once three readings in a row agree (about 45 ms), which removes the short octave errors phone microphones produce. After a pause of 0.3 s or more, a new note starts anywhere at once.
@@ -264,7 +262,7 @@ Calibrate again whenever you change headphones or microphone.
 | `src/player.ts` | Web Audio scheduler and a simple built-in synth. Handles per-part volume, count-in, metronome and looping. Maps audio time to score position. |
 | `src/pitch.ts` | Microphone input, with browser voice processing turned off. |
 | `src/detectors.ts` | Pitch detection methods: McLeod ([pitchy](https://github.com/ianprime0509/pitchy)), YIN, pYIN (with online fixed-lag Viterbi decoding), harmonic spectrum and cepstrum. |
-| `src/analysis.ts` | Scores each note (median deviation, share in tune, coverage, onset, vibrato) and computes precision across passes. |
+| `src/analysis.ts` | Scores each note (median deviation, share in tune, coverage, vibrato) and computes precision across passes. |
 | `src/roll.ts` | The pitch graph (canvas). |
 | `src/trainer.ts` | Single-note pitch trainer. |
 | `src/exercises.ts` | Generates the practice scores (scales and warm-ups) as MusicXML. |

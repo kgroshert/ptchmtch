@@ -73,7 +73,6 @@ interface Prefs {
   octaveFree: boolean;
   /** Play and score notes under 8va/8vb marks as written, without the octave shift. */
   ignoreOctaveShifts: boolean;
-  onsetMs: number;
   latencyMs: number;
   deviceId: string;
   /** Show only the staves of the part being practised. */
@@ -109,7 +108,6 @@ const DEFAULTS: Prefs = {
   toleranceCents: 25,
   octaveFree: false,
   ignoreOctaveShifts: false,
-  onsetMs: 100,
   latencyMs: 0,
   deviceId: "",
   onlyMyPart: false,
@@ -190,7 +188,6 @@ let loopSessionDate: number | null = null;
 const settings = (): Settings => ({
   toleranceCents: prefs.toleranceCents,
   octaveFree: prefs.octaveFree,
-  onsetMs: prefs.onsetMs,
 });
 
 function getPlayer(): Player {
@@ -822,7 +819,6 @@ function recordRun(): void {
     goodShare: s.goodShare,
     meanAbsCents: s.meanAbsCents,
     meanCents: s.meanCents,
-    cleanRate: s.onsets ? s.clean / s.onsets : null,
     speed: prefs.speed,
     toleranceCents: prefs.toleranceCents,
     vibratoNotes: vib.analysed,
@@ -1127,15 +1123,6 @@ function updateSummary(): void {
   // Shares and averages weigh each note by its length.
   const pitch = `${bars}: ${Math.round(s.goodShare * 100)}% within ±${prefs.toleranceCents}¢ (${s.good}/${s.notes} notes) · ${s.sung} sung · mean deviation ${Math.round(s.meanAbsCents)}¢ · ${tend}`;
 
-  let onsets = "Onsets: notes too short to judge";
-  if (s.onsets) {
-    const parts = [`${s.clean}/${s.onsets} hit cleanly (${Math.round((s.clean / s.onsets) * 100)}%)`];
-    if (s.scoops) parts.push(`${s.scoops} slid up from below`);
-    if (s.falls) parts.push(`${s.falls} came down from above`);
-    if (s.unsettled) parts.push(`${s.unsettled} never settled`);
-    if (s.scoops + s.falls) parts.push(`slides take ${Math.round(s.meanSlideMs)} ms to settle`);
-    onsets = `Onsets: ${parts.join(" · ")}`;
-  }
   const extra: string[] = [];
   const vib = summarizeVibrato(rs);
   if (vib.analysed) {
@@ -1156,7 +1143,7 @@ function updateSummary(): void {
   const inRangeIds = new Set(inRange.map((ev) => ev.id));
   const p = precision(new Map([...passMedians].filter(([id]) => inRangeIds.has(id))), weightOf);
   if (p) extra.push(`Precision: notes varied ±${p.spread.toFixed(1)}¢ between ${p.passes} passes`);
-  const lines = [pitch, onsets];
+  const lines = [pitch];
   if (extra.length) lines.push(extra.join(" · "));
 
   el.innerHTML = "";
@@ -1644,13 +1631,6 @@ function bindControls(): void {
     selectTrack(track?.key ?? null);
     updateSummary();
     if (score.hasOctaveShifts) showToast(ottava.checked ? "8va/8vb marks are now ignored: those notes play as written." : "8va/8vb marks apply again.");
-  });
-  const onset = $<HTMLSelectElement>("onsetMs");
-  onset.value = String(prefs.onsetMs);
-  onset.addEventListener("change", () => {
-    prefs.onsetMs = +onset.value;
-    savePrefs();
-    rescore();
   });
   const lat = $<HTMLInputElement>("latency");
   lat.value = String(prefs.latencyMs);

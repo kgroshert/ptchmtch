@@ -14,8 +14,6 @@ export interface Run {
   /** Mean absolute deviation, weighted by note length (by note count in older runs). */
   meanAbsCents: number;
   meanCents: number;
-  /** Share of judged onsets that were clean, or null if none could be judged. */
-  cleanRate: number | null;
   /** Playback speed in percent of the notated tempo. */
   speed: number;
   toleranceCents: number;
@@ -222,7 +220,6 @@ export const RUN_VIEW: View<Run> = {
     { label: "Score", unit: "", value: (r) => r.score, better: "higher", range: [0, 100] },
     { label: "In tune (by note length)", unit: "%", value: (r) => (r.goodShare != null ? r.goodShare * 100 : r.notes ? (r.good / r.notes) * 100 : null), better: "higher", range: [0, 100] },
     { label: "Mean deviation", unit: "¢", value: (r) => r.meanAbsCents, better: "lower" },
-    { label: "Clean onsets", unit: "%", value: (r) => (r.cleanRate == null ? null : r.cleanRate * 100), better: "higher", range: [0, 100] },
     { label: "Vibrato rate", unit: " Hz", value: (r) => r.vibratoRate, band: HEALTHY_RATE, digits: 1 },
     { label: "Vibrato width", unit: "¢", value: (r) => r.vibratoExtent, band: [50, 100] },
     { label: "Vibrato regularity", unit: "%", value: (r) => (r.vibratoRegularity == null ? null : r.vibratoRegularity * 100), better: "higher", range: [0, 100] },
@@ -234,7 +231,6 @@ export const RUN_VIEW: View<Run> = {
     { label: "In tune", cell: (r) => `${r.goodShare != null ? `${pct(r.goodShare)} · ` : ""}${r.good}/${r.notes} notes <small>±${r.toleranceCents}¢</small>` },
     { label: "Mean dev.", cell: (r) => `${Math.round(r.meanAbsCents)}¢` },
     { label: "Tendency", cell: (r) => `${signed(r.meanCents)}¢` },
-    { label: "Clean onsets", cell: (r) => pct(r.cleanRate) },
     { label: "Vibrato", cell: (r) => (r.vibratoRate == null ? "–" : `${r.vibratoRate.toFixed(1)} Hz ±${Math.round(r.vibratoExtent ?? 0)}¢`) },
     { label: "Wobble", cell: (r) => pct(r.wobbleShare) },
     { label: "Tempo", cell: (r) => `${r.speed}%` },

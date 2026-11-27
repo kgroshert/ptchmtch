@@ -37,7 +37,7 @@ export class PitchTrainer {
   onSession: (s: TrainerSession) => void = () => {};
 
   private target: TrainerTarget | null = null;
-  private settings: Settings = { toleranceCents: 25, octaveFree: false, onsetMs: 100 };
+  private settings: Settings = { toleranceCents: 25, octaveFree: false };
   private points: Point[] = [];
   private streakStart: number | null = null;
   private best = 0;

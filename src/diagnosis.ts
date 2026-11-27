@@ -194,11 +194,11 @@ export function renderDiagnosis(el: HTMLElement, d: Diagnosis, latencyMs: number
       .map(
         (n) =>
           `<tr><td>${n.bar}</td><td>${esc(midiName(n.ev.midi))}</td><td>${esc(midiName(n.sung))} ${signed((n.sung - Math.round(n.sung)) * 100)}</td>` +
-          `<td class="score">${signed(n.result.cents)}</td><td>${Math.round(n.result.inTune * 100)}%</td><td>${n.result.onset?.kind ?? "–"}</td><td>${fmtLen(noteWeight(n.ev))}</td></tr>`,
+          `<td class="score">${signed(n.result.cents)}</td><td>${Math.round(n.result.inTune * 100)}%</td><td>${fmtLen(noteWeight(n.ev))}</td></tr>`,
       )
       .join("");
     parts.push(
-      `<table class="history-table"><thead><tr><th>Bar</th><th>Target</th><th>Sung</th><th>Deviation</th><th>In tune</th><th>Onset</th><th>Length</th></tr></thead><tbody>${rows}</tbody></table>`,
+      `<table class="history-table"><thead><tr><th>Bar</th><th>Target</th><th>Sung</th><th>Deviation</th><th>In tune</th><th>Length</th></tr></thead><tbody>${rows}</tbody></table>`,
     );
   }
   parts.push(`<p class="muted">${d.voiced} of ${d.samples} pitch samples voiced.</p>`);
