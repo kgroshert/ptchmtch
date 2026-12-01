@@ -717,7 +717,7 @@ async function calibrateMic(): Promise<void> {
   const btn = $<HTMLButtonElement>("micCalibrate");
   if (!(await ensureMic())) return;
   btn.disabled = true;
-  status.textContent = "Stay quiet for 2 seconds…";
+  status.textContent = `Calibrating for ${micName() ?? "the microphone"}: stay quiet for 2 seconds…`;
   calLevels = [];
   await new Promise((r) => setTimeout(r, 2000));
   const g = noiseGate(calLevels.map(toDb));
@@ -731,7 +731,7 @@ async function calibrateMic(): Promise<void> {
   saveGate(10 ** (db / 20));
   applyDetection();
   showMicGate();
-  status.textContent = `Room noise ${Math.round(g.noiseDb)} dB, so pitch is now detected from ${db} dB up.${db === GATE_MAX_DB ? " That's a noisy room: quiet singing may not show a pitch." : ""} Check it under Pitch detection (Change…): the input level is shown while you sing.`;
+  status.textContent = `${micName() ?? "This microphone"}: room noise ${Math.round(g.noiseDb)} dB, so pitch is now detected from ${db} dB up.${db === GATE_MAX_DB ? " That's a noisy room: quiet singing may not show a pitch." : ""} Check it under Pitch detection (Change…): the input level is shown while you sing.`;
 }
 
 function showVoiceSummary(): void {
@@ -1819,6 +1819,10 @@ const calibration = new Calibration($<HTMLDialogElement>("calibration"), {
   // Middle of the selected part, so the notes sit in the singer's range.
   midi: () => (track ? Math.round((track.minMidi + track.maxMidi) / 2) : 60),
   reportedMs: reportedLatencyMs,
+  devices: () => {
+    const mic = micName() ?? "the default microphone (its name shows once it's on)";
+    return `For ${mic} → ${outName() ?? "the chosen output"}. The result is kept for this pair.`;
+  },
   apply: (ms) => {
     saveLatency(ms);
     $<HTMLInputElement>("latency").value = String(ms);
@@ -1841,6 +1845,7 @@ const voiceSetup = new VoiceSetup($<HTMLDialogElement>("voiceSetup"), {
     applyDetection();
     showMicGate();
   },
+  device: () => `Microphone: ${micName() ?? "the default microphone (its name shows once it's on)"}. The threshold is kept for it.`,
   onSaved: () => {
     // The next generated exercise opens on the "My voice" part.
     try {

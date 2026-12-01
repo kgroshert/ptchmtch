@@ -27,6 +27,8 @@ export interface CalibrationDeps {
   reportedMs: () => number;
   /** Stores the correction in ms. */
   apply: (correctionMs: number) => void;
+  /** Which microphone and output are being calibrated, as a sentence. */
+  devices: () => string;
 }
 
 /**
@@ -66,6 +68,7 @@ export class Calibration {
   open(): void {
     this.reset();
     this.$("calStatus").textContent = "Put on your headphones, then press Start.";
+    this.$("calDevices").textContent = this.deps.devices();
     this.dlg.showModal();
     this.paint();
   }
@@ -90,6 +93,7 @@ export class Calibration {
       this.$("calStatus").textContent = "The microphone is needed for calibration.";
       return;
     }
+    this.$("calDevices").textContent = this.deps.devices(); // the microphone's name is known now
     (this.$("calStart") as HTMLButtonElement).disabled = true;
     this.floor = [];
     this.high = this.low = 0;

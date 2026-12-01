@@ -21,6 +21,8 @@ export interface VoiceSetupDeps {
   /** Saves the threshold. */
   saveGate: (db: number) => void;
   onSaved: () => void;
+  /** Which microphone the threshold is set for, as a sentence. */
+  device: () => string;
 }
 
 type Step = "intro" | "quiet" | "hold" | "slide" | "summary" | "stopped";
@@ -295,6 +297,7 @@ export class VoiceSetup {
 
   private show(o: { stepText: string; text: string; buttons: string[]; live?: boolean; trace?: boolean; cancel?: string }): void {
     this.$("vsStep").textContent = o.stepText;
+    this.$("vsDevice").textContent = this.deps.device();
     this.$("vsText").textContent = o.text;
     this.$("vsStatus").textContent = "";
     this.$("vsLive").hidden = !o.live;

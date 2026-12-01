@@ -1737,3 +1737,9 @@ dialog.detect {
 .support [data-for][hidden] {
   display: none !important;
 }
+
+/* Which device a calibration is for. */
+.cal-devices {
+  margin: 0;
+  font-weight: 600;
+}
