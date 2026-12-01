@@ -46,7 +46,7 @@ import {
 } from "./history";
 import { midiName, PitchTracker, unsmoothed, type MethodReading, type PitchSample } from "./pitch";
 import { DETECTORS, type DetectorId } from "./detectors";
-import { INSTRUMENTS, Player, toInstrument, type Instrument } from "./player";
+import { canChooseOutput, INSTRUMENTS, Player, toInstrument, type Instrument } from "./player";
 import { PitchRoll } from "./roll";
 import { Score, type NoteEvent, type Track } from "./score";
 import { PitchTrainer } from "./trainer";
@@ -197,17 +197,37 @@ const settings = (): Settings => ({
 });
 
 function getPlayer(): Player {
-  player ??= new Player(score);
+  if (!player) {
+    player = new Player(score);
+    if (prefs.outputId) void applyOutput(prefs.outputId);
+  }
   return player;
+}
+
+/** Sends sound to the output `id`; if it can't be used, says so and goes back to the default. */
+async function applyOutput(id: string): Promise<void> {
+  const ok = await getPlayer().setOutput(id);
+  if (!ok) {
+    showToast("That output isn't available; playing on the default output.");
+    prefs.outputId = "";
+    savePrefs();
+  }
+  const sel = $<HTMLSelectElement>("output");
+  sel.value = prefs.outputId;
+  if (sel.value !== prefs.outputId) sel.value = "";
+  showDeviceCal();
 }
 
 // --- calibration per device ------------------------------------------------
 
 /** The microphone in use, by name; null while it's off. */
 const micName = (): string | null => tracker?.inputName ?? null;
-/** The output in use, by name (set up with the output menu). */
+/** The output in use, by name: the chosen one, or the default output's name if the browser lists it. */
+let outputNames: { id: string; label: string }[] = [];
 function outName(): string | null {
-  return "Default output";
+  const id = player?.output ?? prefs.outputId;
+  const found = outputNames.find((d) => d.id === (id || "default"));
+  return found?.label || (id ? null : "Default output");
 }
 const gateNow = () => gateFor(prefs.deviceCal, micName(), prefs.micGate);
 const latencyNow = () => latencyFor(prefs.deviceCal, micName(), outName(), prefs.latencyMs);
@@ -1684,6 +1704,27 @@ function bindControls(): void {
     dlg.close();
     calibration.open();
   });
+  $<HTMLSelectElement>("output").addEventListener("change", async (e) => {
+    const sel = e.target as HTMLSelectElement;
+    let id = sel.value;
+    if (id === CHOOSE) {
+      try {
+        const d = await (navigator.mediaDevices as Chooser).selectAudioOutput!();
+        id = d.deviceId;
+        await listDevices(); // the chosen output is usually listed now
+        if (!outputNames.some((o) => o.id === id)) {
+          outputNames.push({ id, label: d.label });
+          sel.add(new Option(d.label || "Output", id), sel.options.length - 1);
+        }
+      } catch {
+        sel.value = prefs.outputId; // chooser cancelled
+        return;
+      }
+    }
+    prefs.outputId = id;
+    savePrefs();
+    await applyOutput(id);
+  });
   $<HTMLSelectElement>("device").addEventListener("change", async (e) => {
     prefs.deviceId = (e.target as HTMLSelectElement).value;
     savePrefs();
@@ -1835,8 +1876,10 @@ function rescore(): void {
 }
 
 async function listDevices(): Promise<void> {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  listOutputs(all.filter((d) => d.kind === "audiooutput"));
   const sel = $<HTMLSelectElement>("device");
-  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+  const devices = all.filter((d) => d.kind === "audioinput");
   sel.innerHTML = `<option value="">Default input</option>`;
   for (const d of devices) {
     if (!d.deviceId || d.deviceId === "default") continue;
@@ -1848,6 +1891,33 @@ async function listDevices(): Promise<void> {
   sel.value = prefs.deviceId;
   if (sel.value !== prefs.deviceId) sel.value = ""; // unplugged: the default is used
 }
+/** Fills the Output menu (hidden where the browser can't choose an output). */
+function listOutputs(outputs: MediaDeviceInfo[]): void {
+  outputNames = outputs.map((d) => ({ id: d.deviceId, label: d.label }));
+  $("outputRow").hidden = !canChooseOutput;
+  const sel = $<HTMLSelectElement>("output");
+  sel.innerHTML = `<option value="">Default output</option>`;
+  for (const d of outputs) {
+    if (!d.deviceId || d.deviceId === "default") continue;
+    const o = document.createElement("option");
+    o.value = d.deviceId;
+    o.textContent = d.label || "Output";
+    sel.append(o);
+  }
+  if (hasOutputChooser()) {
+    const o = document.createElement("option");
+    o.value = CHOOSE;
+    o.textContent = "Choose another…";
+    sel.append(o);
+  }
+  sel.value = prefs.outputId;
+  if (sel.value !== prefs.outputId) sel.value = "";
+}
+
+const CHOOSE = "choose";
+type Chooser = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
+const hasOutputChooser = () => typeof (navigator.mediaDevices as Chooser | undefined)?.selectAudioOutput === "function";
+
 // Plugging a device in or out: the menus follow.
 navigator.mediaDevices?.addEventListener?.("devicechange", () => void listDevices());
 

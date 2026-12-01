@@ -87,9 +87,22 @@ const VOWEL_AH: Formant[] = [
   { freq: 2600, bw: 160, amp: 0.12 },
 ];
 
+type SinkAudioContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
+type SinkAudio = HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+
+/** Whether this browser can send sound to a chosen output (directly, or through an audio element). */
+export const canChooseOutput =
+  typeof AudioContext !== "undefined" &&
+  ("setSinkId" in AudioContext.prototype || (typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype));
+
 export class Player {
   readonly ctx: AudioContext;
   private out: GainNode;
+  /** The end of the mix (after the compressor), connected to the chosen output. */
+  private master: AudioNode;
+  /** Where the mix goes when the context can't choose its output: a stream played by an element. */
+  private elementRoute: { node: MediaStreamAudioDestinationNode; el: SinkAudio } | null = null;
+  private outputId = "";
   private bus: GainNode | null = null;
   private trackGains = new Map<string, GainNode>();
   private timer = 0;
@@ -112,7 +125,62 @@ export class Player {
     comp.ratio.value = 4;
     this.out = this.ctx.createGain();
     this.out.gain.value = 0.8;
+    this.master = comp;
     this.out.connect(comp).connect(this.ctx.destination);
+  }
+
+  /**
+   * Sends all sound to the output device `deviceId` ("" = the default output). Uses the context's
+   * own setSinkId where there is one, otherwise plays the mix through an audio element that can
+   * choose its output. Returns false (and plays on the default output) if the device can't be used.
+   */
+  async setOutput(deviceId: string): Promise<boolean> {
+    const ctx = this.ctx as SinkAudioContext;
+    try {
+      if (ctx.setSinkId) {
+        await ctx.setSinkId(deviceId);
+      } else if (deviceId === "") {
+        this.useElement(false);
+      } else {
+        const el = this.useElement(true);
+        if (!el.setSinkId) throw new Error("no setSinkId");
+        await el.setSinkId(deviceId);
+      }
+      this.outputId = deviceId;
+      return true;
+    } catch {
+      if (deviceId !== "") await this.setOutput("");
+      return false;
+    }
+  }
+
+  /** Resumes the context, and the output element if sound goes through one (both need a user gesture). */
+  private async resume(): Promise<void> {
+    if (this.elementRoute && this.outputId !== "") void this.elementRoute.el.play().catch(() => {});
+    await this.ctx.resume();
+  }
+
+  /** The chosen output's id ("" = the default). */
+  get output(): string {
+    return this.outputId;
+  }
+
+  /** Routes the mix through the audio element (on) or straight to the context's output (off). */
+  private useElement(on: boolean): SinkAudio {
+    if (on && !this.elementRoute) {
+      const node = this.ctx.createMediaStreamDestination();
+      const el = new Audio() as SinkAudio;
+      el.srcObject = node.stream;
+      el.autoplay = true;
+      this.elementRoute = { node, el };
+    }
+    const route = this.elementRoute;
+    if (!route) return new Audio() as SinkAudio;
+    this.master.disconnect();
+    this.master.connect(on ? route.node : this.ctx.destination);
+    if (on) void route.el.play().catch(() => {});
+    else route.el.pause();
+    return route.el;
   }
 
   get playing(): boolean {
@@ -121,7 +189,8 @@ export class Player {
 
   /** Seconds between scheduling a sound and it reaching the speakers. */
   get outputLatency(): number {
-    return (this.ctx as AudioContext & { outputLatency?: number }).outputLatency || this.ctx.baseLatency || 0;
+    const l = (this.ctx as AudioContext & { outputLatency?: number }).outputLatency || this.ctx.baseLatency || 0;
+    return Number.isFinite(l) && l > 0 ? l : 0;
   }
 
   setTrackGain(key: string, gain: number): void {
@@ -167,7 +236,7 @@ export class Player {
 
   async play(opts: PlayOptions): Promise<void> {
     this.stop();
-    await this.ctx.resume();
+    await this.resume();
     const used = new Set([...opts.tracks.map((t) => t.instrument), opts.referenceInstrument ?? "soft"]);
     await Promise.race([Promise.all([...used].map((i) => this.loadSamples(i))), new Promise((r) => setTimeout(r, 3000))]);
     this.opts = opts;
@@ -301,7 +370,7 @@ export class Player {
    */
   async playCalibration(midi: number, bpm: number, countIn: number, beats: number): Promise<number[]> {
     this.stop();
-    await this.ctx.resume();
+    await this.resume();
     this.bus = this.ctx.createGain();
     this.bus.connect(this.out);
     const beat = 60 / bpm;
@@ -323,7 +392,7 @@ export class Player {
    * AudioContext time when the last one ends, and a function that silences them.
    */
   playNotes(notes: { midi: number | number[]; start: number; dur: number }[], instrument: Instrument, vel = 0.2): { end: number; stop: () => void } {
-    void this.ctx.resume();
+    void this.resume();
     const bus = this.ctx.createGain();
     bus.connect(this.out);
     const t0 = this.ctx.currentTime + 0.08;
@@ -344,7 +413,7 @@ export class Player {
 
   /** Starts a steady reference tone; call the returned function to stop it. */
   sustain(midi: number, instrument: Instrument = "soft"): () => void {
-    void this.ctx.resume();
+    void this.resume();
     const bus = this.ctx.createGain();
     bus.connect(this.out);
     // A piano note dies away, which is no use as a held reference.
