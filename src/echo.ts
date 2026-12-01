@@ -277,6 +277,10 @@ function steadiness(points: { time: number; midi: number }[], centre: number): P
 const MIN_NOTE_SEC = 0.12;
 /** Further off than this is a wrong note rather than an out-of-tune right one. */
 const WRONG_CENTS = 50;
+/** A break in the singing: a silence longer than this (s) between readings … */
+const BREAK_GAP_SEC = 0.08;
+/** … or a step at least this large (semitones) from one reading to the next. */
+const BREAK_STEP = 1.5;
 
 /**
  * Splits the voiced part of an answer into the target notes in order, wherever they fall in time:
@@ -305,17 +309,30 @@ export function judgeAnswer(frames: { time: number; midi: number | null }[], tar
     for (let f = 0; f < F; f++) c[f + 1] = c[f] + diff(voiced[f].midi, t);
     return c;
   });
+  // Breaks in the singing (a silence, or a step between readings): brk[f] = 1 if one lies just
+  // before frame f. Keeping a note going across a break costs more than any fit could save, so
+  // notes change at the breaks first, and only the fit decides between breaks or when there are
+  // more breaks than note changes. (Otherwise a long wrong note that fits another target could
+  // pull a clearly separate note in with it.)
+  const brk = new Float64Array(F + 1);
+  for (let f = 1; f < F; f++) {
+    const a = voiced[f - 1], b = voiced[f];
+    brk[f + 1] = brk[f] + (b.time - a.time > BREAK_GAP_SEC || Math.abs(b.midi - a.midi) >= BREAK_STEP ? 1 : 0);
+  }
+  const isBreak = (f: number) => brk[f + 1] - brk[f];
+  const crossing = 3 * F + 1;
   // dp[f*K + k]: least cost with frames 0..f covered and frame f belonging to note k. A note either
   // carries on (one more frame) or begins with a block of M frames.
   const dp = new Float64Array(F * K).fill(Infinity);
   const began = new Uint8Array(F * K);
   for (let f = 0; f < F; f++)
     for (let k = 0; k < K; k++) {
-      const stay = f > 0 ? dp[(f - 1) * K + k] + diff(voiced[f].midi, targets[k]) : Infinity;
+      const stay = f > 0 ? dp[(f - 1) * K + k] + diff(voiced[f].midi, targets[k]) + crossing * isBreak(f) : Infinity;
       const s0 = f - M + 1; // first frame of a block ending at f
       let move = Infinity;
       if (s0 >= 0) {
-        const block = sum[k][f + 1] - sum[k][s0];
+        // Breaks inside the block are crossed; one just before it is where the note begins.
+        const block = sum[k][f + 1] - sum[k][s0] + crossing * (brk[f + 1] - brk[s0 + 1]);
         if (k === 0 && s0 === 0) move = block;
         else if (k > 0 && s0 > 0) move = dp[(s0 - 1) * K + k - 1] + block;
       }
@@ -346,13 +363,22 @@ export function judgeAnswer(frames: { time: number; midi: number | null }[], tar
     if (to - from < MIN_NOTE_SEC * 0.6) return { target, sung: null, cents: 0, status: "missed" as NoteStatus, from, to, ...none };
     // Leave out the start (the way in) and the end (the way out to the next note).
     const steady = idx.slice(Math.floor(idx.length * 0.25), Math.max(Math.floor(idx.length * 0.25) + 1, Math.ceil(idx.length * 0.85)));
-    const ms = steady.map((f) => voiced[f].midi).sort((a, b) => a - b);
-    const sung = ms[Math.floor(ms.length / 2)];
+    const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    const raw = steady.map((f) => voiced[f].midi);
+    // Ignoring octaves, readings in different octaves are the same note: fold them into the
+    // target's octave before taking the middle one, then report it in the octave mostly sung.
+    let sung: number;
+    if (s.octaveFree) {
+      const folded = median(raw.map((m) => target + centsOff(m, target, true) / 100));
+      sung = folded + 12 * Math.round((median(raw.slice()) - folded) / 12);
+    } else sung = median(raw);
     const cents = centsOff(sung, target, s.octaveFree);
     const a = Math.abs(cents);
     const status: NoteStatus = a <= s.toleranceCents ? "good" : a <= WRONG_CENTS ? "close" : "off";
-    const held = idx.map((f) => voiced[f]).filter((p) => p.time - t0 >= from + EDGE_IN && p.time - t0 <= to - EDGE_OUT);
-    return { target, sung, cents, status, from, to, ...steadiness(held, sung), ...landing(idx.map((f) => voiced[f]), sung, s.toleranceCents) };
+    // Steadiness and landing: readings in another octave count in the sung one.
+    const pts = idx.map((f) => voiced[f]).map((p) => (s.octaveFree ? { time: p.time, midi: sung + centsOff(p.midi, sung, true) / 100 } : p));
+    const held = pts.filter((p) => p.time - t0 >= from + EDGE_IN && p.time - t0 <= to - EDGE_OUT);
+    return { target, sung, cents, status, from, to, ...steadiness(held, sung), ...landing(pts, sung, s.toleranceCents) };
   });
 }
 
