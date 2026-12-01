@@ -48,3 +48,25 @@ export function toDeviceCal(x: unknown): DeviceCal {
   const o = (x && typeof x === "object" ? x : {}) as Partial<Record<keyof DeviceCal, unknown>>;
   return { gates: nums(o.gates), latencies: nums(o.latencies) };
 }
+
+/**
+ * What to do with the output after the device list changed: "apply" the wanted one (it's listed
+ * now, e.g. once the microphone is allowed), go back to the "default" (the one in use was
+ * unplugged), or "keep" things as they are. `wanted` is the saved choice, `current` the output in
+ * use ("" = default), `listed` the ids the browser lists, `picked` outputs chosen in the browser's
+ * own chooser this session (usable even if not listed). An empty list says nothing (no permission).
+ */
+export function outputAction(wanted: string, current: string, listed: string[], picked: string[]): "apply" | "default" | "keep" {
+  if (listed.length === 0) return "keep";
+  if (current !== "" && !listed.includes(current) && !picked.includes(current)) return "default";
+  if (wanted !== "" && wanted !== current && listed.includes(wanted)) return "apply";
+  return "keep";
+}
+
+/** The output's name: as listed, else as remembered (id → name); the default output's own name if listed. */
+export function outputName(id: string, listed: { id: string; label: string }[], remembered: Record<string, string>): string | null {
+  const l = listed.find((d) => d.id === (id || "default"))?.label;
+  if (l) return l;
+  if (id === "") return "Default output";
+  return remembered[id] || null;
+}

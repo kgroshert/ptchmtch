@@ -1,5 +1,5 @@
 import { Calibration } from "./calibration";
-import { clearGate, gateFor, latencyFor, setGate, setLatency, toDeviceCal, type DeviceCal } from "./devices";
+import { clearGate, gateFor, latencyFor, outputAction, outputName, setGate, setLatency, toDeviceCal, type DeviceCal } from "./devices";
 import { diagnose, renderDiagnosis } from "./diagnosis";
 import { alignRecording, analyseRecording, toBeats, type Alignment, type Recording } from "./recording";
 import {
@@ -77,6 +77,8 @@ interface Prefs {
   deviceId: string;
   /** The chosen output device ("" = the default output). */
   outputId: string;
+  /** Names of outputs seen before (id → name), so a chosen one is known before the browser lists it. */
+  outputLabels: Record<string, string>;
   /** The microphone threshold and latency correction per device. */
   deviceCal: DeviceCal;
   /** Show only the staves of the part being practised. */
@@ -115,6 +117,7 @@ const DEFAULTS: Prefs = {
   latencyMs: 0,
   deviceId: "",
   outputId: "",
+  outputLabels: {},
   deviceCal: { gates: {}, latencies: {} },
   onlyMyPart: false,
   fitPitch: true,
@@ -140,9 +143,10 @@ function loadPrefs(): Prefs {
     if (!SMOOTH_CHOICES.includes(p.pitchSmooth)) p.pitchSmooth = DEFAULTS.pitchSmooth;
     p.deviceCal = toDeviceCal(p.deviceCal);
     if (typeof p.outputId !== "string") p.outputId = "";
+    if (!p.outputLabels || typeof p.outputLabels !== "object") p.outputLabels = {};
     return p;
   } catch {
-    return { ...DEFAULTS, deviceCal: { gates: {}, latencies: {} } };
+    return { ...DEFAULTS, outputLabels: {}, deviceCal: { gates: {}, latencies: {} } };
   }
 }
 
@@ -199,36 +203,44 @@ const settings = (): Settings => ({
 function getPlayer(): Player {
   if (!player) {
     player = new Player(score);
-    if (prefs.outputId) void applyOutput(prefs.outputId);
+    if (prefs.outputId) void applyOutput(prefs.outputId, false);
   }
   return player;
 }
 
-/** Sends sound to the output `id`; if it can't be used, says so and goes back to the default. */
-async function applyOutput(id: string): Promise<void> {
+/**
+ * Sends sound to the output `id`. If it can't be used, sound stays on the default output. A choice
+ * just made in the menu is then given up, with a message; a saved one is kept and tried again when
+ * the device list changes (e.g. once the microphone is allowed, which lets Firefox use its outputs).
+ */
+async function applyOutput(id: string, chosenNow: boolean): Promise<void> {
   const ok = await getPlayer().setOutput(id);
-  if (!ok) {
+  if (!ok && chosenNow) {
     showToast("That output isn't available; playing on the default output.");
     prefs.outputId = "";
     savePrefs();
   }
-  const sel = $<HTMLSelectElement>("output");
-  sel.value = prefs.outputId;
-  if (sel.value !== prefs.outputId) sel.value = "";
+  showOutput();
   showDeviceCal();
+}
+
+/** The Output menu shows the output in use. */
+function showOutput(): void {
+  const sel = $<HTMLSelectElement>("output");
+  const id = player?.output ?? prefs.outputId;
+  sel.value = id;
+  if (sel.value !== id) sel.value = "";
 }
 
 // --- calibration per device ------------------------------------------------
 
 /** The microphone in use, by name; null while it's off. */
 const micName = (): string | null => tracker?.inputName ?? null;
-/** The output in use, by name: the chosen one, or the default output's name if the browser lists it. */
+/** Outputs the browser lists (with ids), and those picked in its own chooser this session. */
 let outputNames: { id: string; label: string }[] = [];
-function outName(): string | null {
-  const id = player?.output ?? prefs.outputId;
-  const found = outputNames.find((d) => d.id === (id || "default"));
-  return found?.label || (id ? null : "Default output");
-}
+const pickedOutputs: string[] = [];
+/** The output in use, by name (for its calibration). */
+const outName = (): string | null => outputName(player?.output ?? prefs.outputId, outputNames, prefs.outputLabels);
 const gateNow = () => gateFor(prefs.deviceCal, micName(), prefs.micGate);
 const latencyNow = () => latencyFor(prefs.deviceCal, micName(), outName(), prefs.latencyMs);
 /** The microphone threshold (RMS) for the microphone in use. */
@@ -1711,11 +1723,9 @@ function bindControls(): void {
       try {
         const d = await (navigator.mediaDevices as Chooser).selectAudioOutput!();
         id = d.deviceId;
-        await listDevices(); // the chosen output is usually listed now
-        if (!outputNames.some((o) => o.id === id)) {
-          outputNames.push({ id, label: d.label });
-          sel.add(new Option(d.label || "Output", id), sel.options.length - 1);
-        }
+        if (!pickedOutputs.includes(id)) pickedOutputs.push(id);
+        if (d.label) prefs.outputLabels[id] = d.label;
+        await listDevices(); // shows it in the menu
       } catch {
         sel.value = prefs.outputId; // chooser cancelled
         return;
@@ -1723,7 +1733,7 @@ function bindControls(): void {
     }
     prefs.outputId = id;
     savePrefs();
-    await applyOutput(id);
+    await applyOutput(id, true);
   });
   $<HTMLSelectElement>("device").addEventListener("change", async (e) => {
     prefs.deviceId = (e.target as HTMLSelectElement).value;
@@ -1890,6 +1900,7 @@ async function listDevices(): Promise<void> {
   }
   sel.value = prefs.deviceId;
   if (sel.value !== prefs.deviceId) sel.value = ""; // unplugged: the default is used
+  showDeviceCal(); // names may be known now
 }
 /** Fills the Output menu (hidden where the browser can't choose an output). */
 function listOutputs(outputs: MediaDeviceInfo[]): void {
@@ -1897,21 +1908,35 @@ function listOutputs(outputs: MediaDeviceInfo[]): void {
   $("outputRow").hidden = !canChooseOutput;
   const sel = $<HTMLSelectElement>("output");
   sel.innerHTML = `<option value="">Default output</option>`;
+  let learned = false;
   for (const d of outputs) {
     if (!d.deviceId || d.deviceId === "default") continue;
-    const o = document.createElement("option");
-    o.value = d.deviceId;
-    o.textContent = d.label || "Output";
-    sel.append(o);
+    sel.add(new Option(d.label || "Output", d.deviceId));
+    if (d.label && prefs.outputLabels[d.deviceId] !== d.label) {
+      prefs.outputLabels[d.deviceId] = d.label;
+      learned = true;
+    }
   }
+  if (learned) savePrefs();
+  // Picked in the browser's chooser but not listed: still usable this session.
+  for (const id of pickedOutputs)
+    if (!outputNames.some((d) => d.id === id)) sel.add(new Option(prefs.outputLabels[id] || "Output", id));
   if (hasOutputChooser()) {
     const o = document.createElement("option");
     o.value = CHOOSE;
     o.textContent = "Choose another…";
     sel.append(o);
   }
-  sel.value = prefs.outputId;
-  if (sel.value !== prefs.outputId) sel.value = "";
+  showOutput();
+  // Follow the devices: use the saved output once it's listed, leave one that was unplugged.
+  if (!player) return;
+  const ids = outputNames.map((d) => d.id).filter((id) => id && id !== "default");
+  const action = outputAction(prefs.outputId, player.output, ids, pickedOutputs);
+  if (action === "apply") void applyOutput(prefs.outputId, false);
+  else if (action === "default") void player.setOutput("").then(() => {
+    showOutput();
+    showDeviceCal();
+  });
 }
 
 const CHOOSE = "choose";

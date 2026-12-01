@@ -1,5 +1,5 @@
 /** Offline checks for the per-device calibration store (Settings: threshold and latency per device). */
-import { clearGate, emptyCal, gateFor, latencyFor, setGate, setLatency, toDeviceCal } from "../src/devices";
+import { clearGate, emptyCal, gateFor, latencyFor, outputAction, outputName, setGate, setLatency, toDeviceCal } from "../src/devices";
 import { done, expect } from "./check-util";
 
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -39,5 +39,21 @@ expect("falls back", eq(gateFor(emptyCal(), "EarPods", 0.008), { value: 0.008, o
 
 expect("loads nothing", eq(toDeviceCal(undefined), emptyCal()));
 expect("loads old data", eq(toDeviceCal({ gates: { a: "x", b: 0.01, c: NaN }, latencies: 5 }), { gates: { b: 0.01 }, latencies: {} }), JSON.stringify(toDeviceCal({ gates: { a: "x", b: 0.01 }, latencies: 5 })));
+
+// Which output to use after the device list changes (startup, mic allowed, plugging in or out).
+expect("not listed yet: keep waiting", outputAction("12fx", "", [], []) === "keep");
+expect("listed once the mic is allowed: apply", outputAction("12fx", "", ["12fx", "spk"], []) === "apply");
+expect("unplugged: back to default", outputAction("12fx", "12fx", ["spk"], []) === "default");
+expect("picked in the chooser but not listed: keep", outputAction("x", "x", ["spk"], ["x"]) === "keep");
+expect("no names listed (no permission): keep", outputAction("12fx", "12fx", [], []) === "keep");
+expect("default wanted: keep", outputAction("", "", ["spk"], []) === "keep");
+expect("in use and listed: keep", outputAction("12fx", "12fx", ["12fx"], []) === "keep");
+
+// The output's name, for its calibration: listed, else remembered from an earlier listing or pick.
+expect("named from the list", outputName("12fx", [{ id: "12fx", label: "Notepad-12FX" }], {}) === "Notepad-12FX");
+expect("named from memory before listing", outputName("12fx", [], { "12fx": "Notepad-12FX" }) === "Notepad-12FX");
+expect("unknown output", outputName("zz", [], {}) === null);
+expect("default listed", outputName("", [{ id: "default", label: "MacBook Pro-Lautsprecher" }], {}) === "MacBook Pro-Lautsprecher");
+expect("default unlisted", outputName("", [], {}) === "Default output");
 
 done("devices");
