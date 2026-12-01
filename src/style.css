@@ -1694,7 +1694,8 @@ dialog.detect {
 .rs-canvas {
   display: block;
   width: 100%;
-  height: 300px;
+  /* Fill the stage (its min-height less padding, the hint line and the gap). */
+  height: max(300px, calc(100vh - 410px));
   background: #000;
   border-radius: var(--radius);
   touch-action: pan-y;
