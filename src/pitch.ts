@@ -104,6 +104,14 @@ export class PitchTracker {
     return this.stream !== null;
   }
 
+  /** The name of the microphone in use (also when it is the default one); null when off or unnamed. */
+  get inputName(): string | null {
+    return this.stream?.getAudioTracks()[0]?.label || null;
+  }
+
+  /** Called when the microphone goes away by itself (e.g. unplugged); the tracker has stopped. */
+  onEnded?: () => void;
+
   /** Input latency reported by the browser, in seconds (0 if unknown). */
   get inputLatency(): number {
     const s = this.stream?.getAudioTracks()[0]?.getSettings() as MediaTrackSettings & { latency?: number };
@@ -120,6 +128,12 @@ export class PitchTracker {
         noiseSuppression: false,
         autoGainControl: false,
       },
+    });
+    const stream = this.stream;
+    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+      if (this.stream !== stream) return;
+      this.stop();
+      this.onEnded?.();
     });
     await this.ctx.resume();
     this.source = this.ctx.createMediaStreamSource(this.stream);

@@ -1,4 +1,5 @@
 import { Calibration } from "./calibration";
+import { clearGate, gateFor, latencyFor, setGate, setLatency, toDeviceCal, type DeviceCal } from "./devices";
 import { diagnose, renderDiagnosis } from "./diagnosis";
 import { alignRecording, analyseRecording, toBeats, type Alignment, type Recording } from "./recording";
 import {
@@ -71,8 +72,13 @@ interface Prefs {
   octaveFree: boolean;
   /** Play and score notes under 8va/8vb marks as written, without the octave shift. */
   ignoreOctaveShifts: boolean;
+  /** Latency correction (ms) for devices not calibrated on their own (see deviceCal). */
   latencyMs: number;
   deviceId: string;
+  /** The chosen output device ("" = the default output). */
+  outputId: string;
+  /** The microphone threshold and latency correction per device. */
+  deviceCal: DeviceCal;
   /** Show only the staves of the part being practised. */
   onlyMyPart: boolean;
   /** Fit the pitch graph's axis to the notes in view. */
@@ -108,6 +114,8 @@ const DEFAULTS: Prefs = {
   ignoreOctaveShifts: false,
   latencyMs: 0,
   deviceId: "",
+  outputId: "",
+  deviceCal: { gates: {}, latencies: {} },
   onlyMyPart: false,
   fitPitch: true,
   rollHeight: 0,
@@ -130,9 +138,11 @@ function loadPrefs(): Prefs {
     p.soundMine = toInstrument(p.soundMine);
     p.soundOthers = toInstrument(p.soundOthers);
     if (!SMOOTH_CHOICES.includes(p.pitchSmooth)) p.pitchSmooth = DEFAULTS.pitchSmooth;
+    p.deviceCal = toDeviceCal(p.deviceCal);
+    if (typeof p.outputId !== "string") p.outputId = "";
     return p;
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, deviceCal: { gates: {}, latencies: {} } };
   }
 }
 
@@ -191,10 +201,47 @@ function getPlayer(): Player {
   return player;
 }
 
+// --- calibration per device ------------------------------------------------
+
+/** The microphone in use, by name; null while it's off. */
+const micName = (): string | null => tracker?.inputName ?? null;
+/** The output in use, by name (set up with the output menu). */
+function outName(): string | null {
+  return "Default output";
+}
+const gateNow = () => gateFor(prefs.deviceCal, micName(), prefs.micGate);
+const latencyNow = () => latencyFor(prefs.deviceCal, micName(), outName(), prefs.latencyMs);
+/** The microphone threshold (RMS) for the microphone in use. */
+const currentGate = () => gateNow().value;
+/** The latency correction (ms) for the microphone and output in use. */
+const currentLatencyMs = () => latencyNow().value;
+
+/** Saves a microphone threshold for the microphone in use (or for all, if it isn't known yet). */
+function saveGate(rms: number): void {
+  if (micName() !== null) setGate(prefs.deviceCal, micName(), rms);
+  else prefs.micGate = rms;
+  savePrefs();
+}
+
+/** Saves a latency correction for the microphone and output in use (or for all, if not known). */
+function saveLatency(ms: number): void {
+  if (micName() !== null && outName() !== null) setLatency(prefs.deviceCal, micName(), outName(), ms);
+  else prefs.latencyMs = ms;
+  savePrefs();
+}
+
+/** Shows the values of the devices now in use (after the microphone or output changed). */
+function showDeviceCal(): void {
+  applyDetection();
+  showMicGate();
+  showLatency();
+  $<HTMLInputElement>("latency").value = String(currentLatencyMs());
+}
+
 /** Seconds between a note being scheduled and the singer's matching sound reaching the analyser. */
 function latency(): number {
   const auto = (player?.outputLatency ?? 0) + (tracker?.inputLatency ?? 0);
-  return auto + prefs.latencyMs / 1000;
+  return auto + currentLatencyMs() / 1000;
 }
 
 // --- loading --------------------------------------------------------------
@@ -561,6 +608,14 @@ async function ensureMic(): Promise<PitchTracker | null> {
   return tracker?.active ? tracker : null;
 }
 
+/** The microphone went away by itself (unplugged): show it as off. */
+function micGone(): void {
+  $("mic").classList.remove("on");
+  $("level").style.width = "0";
+  showLive(null);
+  showDeviceCal();
+}
+
 async function toggleMic(): Promise<void> {
   const btn = $("mic");
   if (tracker?.active) {
@@ -568,16 +623,19 @@ async function toggleMic(): Promise<void> {
     btn.classList.remove("on");
     $("level").style.width = "0";
     showLive(null);
+    showDeviceCal();
     return;
   }
   const p = getPlayer();
   tracker ??= new PitchTracker(p.ctx);
   tracker.bufferListeners = bufferListeners;
   tracker.onSample = onSample;
+  tracker.onEnded = micGone;
   applyDetection();
   try {
     await tracker.start(prefs.deviceId || undefined);
     btn.classList.add("on");
+    showDeviceCal();
     void listDevices();
   } catch (err) {
     alert(`Microphone unavailable: ${(err as Error).message ?? err}`);
@@ -601,13 +659,21 @@ function applyDetection(): void {
   for (const d of DETECTORS) tracker.thresholds[d.id] = thresholdOf(d.id);
   tracker.windowSize = prefs.pitchWindow;
   if (tracker.smoothSec !== prefs.pitchSmooth) tracker.smoothSec = prefs.pitchSmooth;
-  tracker.gate = prefs.micGate;
+  tracker.gate = currentGate();
 }
 
 const toDb = (rms: number) => Math.round(20 * Math.log10(Math.max(1e-6, rms)));
 
+/** " (calibrated for X)" / " · not calibrated for this device yet" for a value of the device(s) in use. */
+function calNote(own: boolean, name: string | null, global: string): string {
+  if (name === null) return global;
+  return own ? ` (calibrated for ${name})` : " · not calibrated for this device yet";
+}
+
 function showMicGate(): void {
-  $("micGateSummary").textContent = `Pitch from ${toDb(prefs.micGate)} dB${prefs.micGate === DEFAULTS.micGate ? " (default)" : " (calibrated)"}`;
+  const g = gateNow();
+  const global = g.value === DEFAULTS.micGate ? " (default)" : " (calibrated)";
+  $("micGateSummary").textContent = `Pitch from ${toDb(g.value)} dB${calNote(g.own, micName(), global)}`;
 }
 
 /**
@@ -630,8 +696,7 @@ async function calibrateMic(): Promise<void> {
     return;
   }
   const db = g.gateDb;
-  prefs.micGate = 10 ** (db / 20);
-  savePrefs();
+  saveGate(10 ** (db / 20));
   applyDetection();
   showMicGate();
   status.textContent = `Room noise ${Math.round(g.noiseDb)} dB, so pitch is now detected from ${db} dB up.${db === GATE_MAX_DB ? " That's a noisy room: quiet singing may not show a pitch." : ""} Check it under Pitch detection (Change…): the input level is shown while you sing.`;
@@ -647,7 +712,8 @@ function bindDetection(): void {
   showVoiceSummary();
   $("micCalibrate").addEventListener("click", () => void calibrateMic());
   $("micGateReset").addEventListener("click", () => {
-    prefs.micGate = DEFAULTS.micGate;
+    if (micName() !== null) clearGate(prefs.deviceCal, micName());
+    else prefs.micGate = DEFAULTS.micGate;
     savePrefs();
     applyDetection();
     showMicGate();
@@ -985,7 +1051,7 @@ const support = new SupportTrainer($("support"), {
   play: (notes, sound) => getPlayer().playNotes(notes, sound),
   ensureMic: async () => !!(await ensureMic()),
   toleranceCents: () => settings().toleranceCents,
-  pitchGate: () => prefs.micGate,
+  pitchGate: () => currentGate(),
   bufferListeners,
   // The voice setup has the microphone to itself while it listens.
   micOn: () => !!tracker?.active && !voiceSetup.listening,
@@ -1046,7 +1112,7 @@ function openDiagnosis(): void {
   const d = diagnose(selectionEvents(), lastTake(), results, settings(), (ev) => score.measures[ev.measureIndex].number);
   const bars = `${score.measures[range.from].number}–${score.measures[range.to].number}`;
   $("diagnosisFor").textContent = `${track.label} · ${score.title} · bars ${bars} · last take`;
-  renderDiagnosis($("diagnosisBody"), d, prefs.latencyMs);
+  renderDiagnosis($("diagnosisBody"), d, currentLatencyMs());
   $<HTMLDialogElement>("diagnosis").showModal();
 }
 
@@ -1062,7 +1128,7 @@ function exportTake(): void {
     part: { key: track.key, label: track.label },
     bars: { from: score.measures[range.from].number, to: score.measures[range.to].number },
     settings: settings(),
-    playback: { speed: prefs.speed, latencyMs: prefs.latencyMs, ignoreOctaveShifts: prefs.ignoreOctaveShifts },
+    playback: { speed: prefs.speed, latencyMs: currentLatencyMs(), ignoreOctaveShifts: prefs.ignoreOctaveShifts },
     latency: { outputMs: (player?.outputLatency ?? 0) * 1000, inputMs: (tracker?.inputLatency ?? 0) * 1000 },
     events: events.map((ev) => ({
       id: ev.id,
@@ -1604,11 +1670,10 @@ function bindControls(): void {
     if (score.hasOctaveShifts) showToast(ottava.checked ? "8va/8vb marks are now ignored: those notes play as written." : "8va/8vb marks apply again.");
   });
   const lat = $<HTMLInputElement>("latency");
-  lat.value = String(prefs.latencyMs);
+  lat.value = String(currentLatencyMs());
   lat.addEventListener("input", () => {
-    prefs.latencyMs = +lat.value;
+    saveLatency(+lat.value);
     showLatency();
-    savePrefs();
   });
   $("voiceSetupBtn").addEventListener("click", () => {
     dlg.close();
@@ -1623,6 +1688,7 @@ function bindControls(): void {
     prefs.deviceId = (e.target as HTMLSelectElement).value;
     savePrefs();
     if (tracker?.active) await tracker.start(prefs.deviceId || undefined);
+    showDeviceCal();
   });
 
   document.addEventListener("keydown", (e) => {
@@ -1703,9 +1769,8 @@ const calibration = new Calibration($<HTMLDialogElement>("calibration"), {
   midi: () => (track ? Math.round((track.minMidi + track.maxMidi) / 2) : 60),
   reportedMs: reportedLatencyMs,
   apply: (ms) => {
-    prefs.latencyMs = ms;
+    saveLatency(ms);
     $<HTMLInputElement>("latency").value = String(ms);
-    savePrefs();
     showLatency();
   },
 });
@@ -1716,13 +1781,12 @@ const voiceSetup = new VoiceSetup($<HTMLDialogElement>("voiceSetup"), {
   micOff: () => {
     if (tracker?.active) void toggleMic();
   },
-  savedGateDb: () => toDb(prefs.micGate),
+  savedGateDb: () => toDb(currentGate()),
   setTrackerGate: (db) => {
     if (tracker) tracker.gate = 10 ** (db / 20);
   },
   saveGate: (db) => {
-    prefs.micGate = 10 ** (db / 20);
-    savePrefs();
+    saveGate(10 ** (db / 20));
     applyDetection();
     showMicGate();
   },
@@ -1748,7 +1812,9 @@ function openVoiceSetup(): void {
 
 function showLatency(): void {
   const auto = Math.round(reportedLatencyMs());
-  $("latencyOut").textContent = `${prefs.latencyMs >= 0 ? "+" : ""}${prefs.latencyMs} ms`;
+  const l = latencyNow();
+  const names = micName() !== null && outName() !== null ? `${micName()} → ${outName()}` : null;
+  $("latencyOut").textContent = `${l.value >= 0 ? "+" : ""}${l.value} ms${calNote(l.own, names, "")}`;
   $("latencyInfo").textContent =
     `Added to the ${auto} ms the browser reports. Use Calibrate to measure it, or increase it if your line consistently looks late compared to the notes.`;
 }
@@ -1780,7 +1846,10 @@ async function listDevices(): Promise<void> {
     sel.append(o);
   }
   sel.value = prefs.deviceId;
+  if (sel.value !== prefs.deviceId) sel.value = ""; // unplugged: the default is used
 }
+// Plugging a device in or out: the menus follow.
+navigator.mediaDevices?.addEventListener?.("devicechange", () => void listDevices());
 
 // --- pages ----------------------------------------------------------------
 
