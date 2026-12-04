@@ -1666,7 +1666,16 @@ dialog.detect {
 .support.si-mode #mvDone,
 .support.si-mode #mvStats,
 .support.si-mode .mv-note,
-.support.si-mode #mvHear {
+.support.si-mode #mvHear,
+.support.vi-mode #mvStart,
+.support.vi-mode #mvCanvas,
+.support.vi-mode #mvPhase,
+.support.vi-mode #mvHint,
+.support.vi-mode #mvResult,
+.support.vi-mode #mvDone,
+.support.vi-mode #mvStats,
+.support.vi-mode .mv-note,
+.support.vi-mode #mvHear {
   display: none !important;
 }
 
@@ -1736,6 +1745,68 @@ dialog.detect {
 
 .support [data-for][hidden] {
   display: none !important;
+}
+
+/* Vibrato: the strip with the verdict beside it (above it on a phone). */
+.vi-wrap {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.vi-strip {
+  flex: 1;
+  min-width: 0;
+}
+
+.vi-verdict {
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+  border-radius: var(--radius);
+  text-align: center;
+  transition: opacity 0.2s;
+}
+
+.vi-word {
+  font-size: 1.8em;
+  font-weight: 700;
+}
+
+.vi-detail {
+  font-size: 0.95em;
+  min-height: 1.3em;
+}
+
+.vi-verdict.good .vi-word {
+  color: #3ecf6e;
+}
+
+.vi-verdict.bad .vi-word {
+  color: #ff5c5c;
+}
+
+.vi-verdict.dim {
+  opacity: 0.45;
+}
+
+@media (max-width: 600px) {
+  .vi-wrap {
+    flex-direction: column-reverse;
+  }
+
+  .vi-verdict {
+    flex: none;
+    padding: 10px;
+  }
+
+  .vi-word {
+    font-size: 1.4em;
+  }
 }
 
 /* Which device a calibration is for. */

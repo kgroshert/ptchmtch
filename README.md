@@ -140,6 +140,23 @@ A warm-up view for sirens: slide on a hum, an "ng" or a lip trill from low to hi
 - **Circle** shows the note you're passing through: the twelve notes on a ring (C at the top), the nearest one lit, a green mark at your exact pitch, and the note with its octave big in the centre (cents below). One turn is one octave. The graph keeps recording meanwhile, so switching back shows the whole session.
 - The tracker ignores single stray readings far from the line (its jump filter), so flickers shorter than about 45 ms don't show as cracks.
 
+### Vibrato (Support)
+
+For developing a vibrato: hold notes and see whether each one is **Straight**, a **Vibrato** or a **Wobble**. Straight and vibrato are what you want (green); a wobble isn't (red), and always says why:
+
+- **too slow:** under 4.8 swings a second;
+- **too wide:** more than ±110¢ to either side;
+- **too fast:** over 7.5 swings a second;
+- **uneven:** no regular swing (or none could be found).
+
+A note within ±15¢ is straight; a regular swing at 4.8–7.5 per second and up to ±110¢ is a vibrato (5–7 a second is the usual healthy band).
+
+- The strip shows the **unsmoothed** pitch, zoomed to ±1.5 semitones around the note you're singing (it jumps to a new note once you've moved more than half a semitone), at 100 px a second so the swings show as waves. The Smoothing setting doesn't affect this page.
+- The box beside the strip judges the last 1.5 s of the note you're holding, leaving out its first 0.2 s (the way in). It shows "Hold a note…" for the first 0.8 s, and a new verdict replaces the shown one only after it has lasted half a second, so it doesn't flicker. When you stop, the last verdict stays, dimmed.
+- Every note held for 0.9 s or longer gets a label along the top of the strip, with its name and verdict ("G3 · Vibrato · 5.8/s · ±45¢"). A note ends at a dropout longer than 0.15 s or when you move more than a semitone away.
+- **Pause** freezes the strip; drag it to look back. Nothing is saved.
+- **pYIN** smooths the pitch with its own model, which can hide a vibrato; the page says so when it's selected. MPM or YIN show it best.
+
 ### Pitch trainer
 
 Double-click a note in the score (any part) or in the pitch graph to practise that one note. The trainer opens across the full window and shows:
@@ -152,7 +169,7 @@ Double-click a note in the score (any part) or in the pitch graph to practise th
 
 ### Vibrato
 
-Vibrato isn't judged at the moment: with Smoothing on it is averaged away. It will come back as its own exercise in Support, measured on the unsmoothed pitch.
+Vibrato isn't judged in the score or the trainer: with Smoothing on it is averaged away. It has its own exercise in Support (below).
 
 ### Precision across loop passes
 

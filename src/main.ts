@@ -1084,6 +1084,7 @@ const support = new SupportTrainer($("support"), {
   ensureMic: async () => !!(await ensureMic()),
   toleranceCents: () => settings().toleranceCents,
   pitchGate: () => currentGate(),
+  pitchMethod: () => prefs.pitchMethod,
   bufferListeners,
   // The voice setup has the microphone to itself while it listens.
   micOn: () => !!tracker?.active && !voiceSetup.listening,

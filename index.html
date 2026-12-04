@@ -173,6 +173,7 @@
             <button data-ex="glide" title="Glide slowly up a third or fifth and back down, evenly">Glide</button>
             <button data-ex="resonance" title="See your overtones: sing a note one way, then another, and compare">Resonance</button>
             <button data-ex="siren" title="Slide through your range and watch the line: look for gaps and cracks">Siren</button>
+            <button data-ex="vibrato" title="Hold notes and see whether they're straight, a vibrato or a wobble">Vibrato</button>
           </div>
           <button id="mvHear" class="btn ghost" title="Play the note(s)">Hear</button>
           <button id="mvStart" class="btn primary" title="Start, stop, or go again (Enter)">Start</button>
@@ -194,6 +195,7 @@
           <button data-for="resonance" id="rsPause" class="btn ghost small" type="button">Pause</button>
           <span data-for="siren" class="seg" id="siView" role="group" aria-label="Siren view"><button data-v="graph" type="button" title="Your pitch over time: see gaps and cracks">Graph</button><button data-v="circle" type="button" title="The note you are passing through">Circle</button></span>
           <button data-for="siren" id="siPause" class="btn ghost small" type="button">Pause</button>
+          <button data-for="vibrato" id="viPause" class="btn ghost small" type="button">Pause</button>
         </div>
         <div id="mvStage" class="echo-stage mv-stage" tabindex="-1">
           <div id="mvPhase" class="echo-phase"></div>
@@ -208,6 +210,17 @@
             <canvas id="siCanvas" class="rs-canvas"></canvas>
             <canvas id="siCircle" class="si-circle si-off"></canvas>
             <div id="siMicOff" class="rs-micoff" hidden>Turn the microphone on to see your voice</div>
+          </div>
+          <div data-for="vibrato" class="vi-wrap">
+            <div class="rs-wrap vi-strip">
+              <canvas id="viCanvas" class="rs-canvas"></canvas>
+              <div id="viMicOff" class="rs-micoff" hidden>Turn the microphone on to see your voice</div>
+            </div>
+            <div id="viVerdict" class="vi-verdict" aria-live="polite"><div class="vi-word"></div><div class="vi-detail"></div></div>
+          </div>
+          <div data-for="vibrato" class="vi-hints">
+            <p class="muted rs-hint">Hold a note and let it swing, or keep it straight. Straight and vibrato are what you want; a wobble is too slow (under 4.8 swings a second), too wide (over ±110¢), too fast (over 7.5 a second) or uneven. A good vibrato swings about 5–7 times a second.</p>
+            <p id="viPyin" class="muted rs-hint" hidden>pYIN smooths the pitch, which can hide vibrato: MPM or YIN show it best (Settings → Pitch detection).</p>
           </div>
           <p data-for="siren" class="muted rs-hint">Sing a siren on a hum, an 'ng' or a lip trill, low to high and back. Gaps mean the pitch dropped out; red ticks mean it jumped.</p>
           <button id="mvDone" class="btn" hidden>Done</button>

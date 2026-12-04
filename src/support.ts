@@ -13,13 +13,14 @@ import type { GlideSession, MessaSession } from "./history";
 import { MessaExercise } from "./messa";
 import type { PitchSample } from "./pitch";
 import { SirenView } from "./siren";
+import { VibratoView } from "./vibrato-view";
 import { ResonanceView, TAGS, VOWELS } from "./spectrogram";
 import type { Instrument } from "./player";
 import { median, smoothDb, VOICE_DB, type SupportFrame } from "./support-analysis";
 
 export type ExerciseId = "messa" | "glide";
-/** What the Support page shows: a round exercise, or a live strip (Resonance, Siren). */
-export type SupportMode = ExerciseId | "resonance" | "siren";
+/** What the Support page shows: a round exercise, or a live strip (Resonance, Siren, Vibrato). */
+export type SupportMode = ExerciseId | "resonance" | "siren" | "vibrato";
 export type Phase = "idle" | "ref" | "ready" | "sing" | "result";
 export interface Note {
   midi: number;
@@ -38,6 +39,8 @@ export interface SupportHost {
   bufferListeners: Set<(buf: Float32Array, endTime: number, sampleRate: number) => void>;
   /** Whether the microphone is on and free for this page (not taken by the voice setup). */
   micOn(): boolean;
+  /** The pitch detection method in use (Vibrato warns about pYIN). */
+  pitchMethod(): string;
 }
 
 /** Saved settings, shared by reference with the exercises; the host saves them. */
@@ -147,6 +150,8 @@ export class SupportTrainer {
   private ex: SupportExercise;
   private view: ResonanceView;
   private siren: SirenView;
+  /** The Vibrato strip (public for checks in development). */
+  readonly vibrato: VibratoView;
   /** The measured voice as of the last round's start: a new one waits until no round runs. */
   private profile = loadProfile();
   private voicePending: boolean | null = null;
@@ -163,7 +168,7 @@ export class SupportTrainer {
     } catch {
       /* defaults */
     }
-    if (!["glide", "resonance", "siren"].includes(this.prefs.exercise)) this.prefs.exercise = "messa";
+    if (!["glide", "resonance", "siren", "vibrato"].includes(this.prefs.exercise)) this.prefs.exercise = "messa";
     if (!(VOWELS as readonly string[]).includes(this.prefs.resVowel)) this.prefs.resVowel = "a";
     if (!(TAGS as readonly string[]).includes(this.prefs.resTag)) this.prefs.resTag = "none";
     if (!Number.isInteger(this.prefs.resOffset)) this.prefs.resOffset = 0;
@@ -176,6 +181,7 @@ export class SupportTrainer {
     this.ex = this.exercises[this.prefs.exercise === "glide" ? "glide" : "messa"];
     this.view = new ResonanceView(this.page, host, this.prefs, () => voiceRange(this.prefs.voice, this.profile), () => this.save());
     this.siren = new SirenView(this.page, host, () => voiceRange(this.prefs.voice, this.profile), this.prefs, () => this.save());
+    this.vibrato = new VibratoView(this.page, host);
     const voiceSel = this.$<HTMLSelectElement>("mvVoice");
     fillVoiceSelect(voiceSel, this.prefs.voice);
     onProfileChange((adopt) => {
@@ -206,7 +212,7 @@ export class SupportTrainer {
     for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button"))
       b.addEventListener("click", () => {
         const id = b.dataset.ex;
-        this.switchTo(id === "glide" || id === "resonance" || id === "siren" ? id : "messa");
+        this.switchTo(id === "glide" || id === "resonance" || id === "siren" || id === "vibrato" ? id : "messa");
       });
     this.$("mvDown").addEventListener("click", () => this.step(-1));
     this.$("mvUp").addEventListener("click", () => this.step(1));
@@ -241,9 +247,14 @@ export class SupportTrainer {
     return this.prefs.exercise === "siren";
   }
 
+  /** Vibrato (the zoomed pitch strip with a verdict) is showing. */
+  private get vi(): boolean {
+    return this.prefs.exercise === "vibrato";
+  }
+
   /** A live strip is showing, so the round machinery stays idle. */
   private get live(): boolean {
-    return this.res || this.si;
+    return this.res || this.si || this.vi;
   }
 
   /** Switches exercise: ends the running round and session first; leaving Resonance clears its strip. */
@@ -254,14 +265,16 @@ export class SupportTrainer {
     this.ex.clearResult();
     if (this.res) this.view.deactivate();
     if (this.si) this.siren.deactivate();
+    if (this.vi) this.vibrato.deactivate();
     this.prefs.exercise = id;
     this.save();
-    if (id !== "resonance" && id !== "siren") this.ex = this.exercises[id];
+    if (id === "messa" || id === "glide") this.ex = this.exercises[id];
     this.ex.clearResult();
     this.showExercise();
     this.setPhase("idle");
     if (id === "resonance" && this.isOpen) this.view.activate();
     if (id === "siren" && this.isOpen) this.siren.activate();
+    if (id === "vibrato" && this.isOpen) this.vibrato.activate();
     this.draw();
   }
 
@@ -272,8 +285,10 @@ export class SupportTrainer {
 
   private showExercise(): void {
     const glide = !this.live && this.ex.id === "glide";
-    this.$("mvTitle").textContent = this.si ? "Siren" : this.res ? "Resonance" : glide ? "Glide" : "Messa di voce";
-    this.$("mvSub").textContent = this.si
+    this.$("mvTitle").textContent = this.vi ? "Vibrato" : this.si ? "Siren" : this.res ? "Resonance" : glide ? "Glide" : "Messa di voce";
+    this.$("mvSub").textContent = this.vi
+      ? "Hold notes and see whether they're straight, a vibrato or a wobble"
+      : this.si
       ? "Slide through your range and watch the line: look for gaps and cracks"
       : this.res
       ? "See your overtones: sing a note one way, then another, and compare"
@@ -283,6 +298,7 @@ export class SupportTrainer {
     this.$("mvNoteLabel").textContent = glide ? "Glide" : "Note";
     this.page.classList.toggle("rs-mode", this.res);
     this.page.classList.toggle("si-mode", this.si);
+    this.page.classList.toggle("vi-mode", this.vi);
     for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button")) b.classList.toggle("on", b.dataset.ex === this.prefs.exercise);
     for (const el of this.page.querySelectorAll<HTMLElement>("[data-for]")) el.hidden = el.dataset.for !== this.prefs.exercise;
     this.showNote();
@@ -305,6 +321,7 @@ export class SupportTrainer {
     this.draw();
     if (this.res) this.view.activate();
     if (this.si) this.siren.activate();
+    if (this.vi) this.vibrato.activate();
   }
 
   close(): void {
@@ -312,6 +329,7 @@ export class SupportTrainer {
     this.stop();
     this.view.deactivate();
     this.siren.deactivate();
+    this.vibrato.deactivate();
     this.page.hidden = true;
   }
 
@@ -410,6 +428,10 @@ export class SupportTrainer {
   }
 
   push(s: PitchSample): void {
+    if (this.vi) {
+      this.vibrato.push(s);
+      return;
+    }
     if (this.si) {
       this.siren.push(s);
       return;
