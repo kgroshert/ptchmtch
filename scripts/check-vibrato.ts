@@ -1,5 +1,5 @@
 /** Offline checks for the Vibrato exercise's logic (verdicts, held notes, the flicker hold, labels). */
-import { judge, labelText, liveVerdict, nextCentre, NoteSplitter, VerdictHold, type HeldNote, type Verdict } from "../src/vibrato-live";
+import { centreTarget, judge, labelText, liveVerdict, nextCentre, NoteSplitter, VerdictHold, type HeldNote, type Verdict } from "../src/vibrato-live";
 import { done, expect, rng } from "./check-util";
 
 const DT = 0.015;
@@ -124,6 +124,41 @@ const V = (kind: Verdict["kind"], reasons: Verdict["reasons"] = []): Verdict => 
 expect("centre starts", nextCentre(null, 55.2) === 55.2);
 expect("centre stays", nextCentre(55, 55.4) === 55);
 expect("centre jumps", nextCentre(55, 55.6) === 55.6);
+
+// --- a slow, wide wobble keeps the strip still (the centre follows the note, not the last 0.5 s) ---
+{
+  const sp = new NoteSplitter();
+  const held: HeldNote[] = [];
+  let centre: number | null = null;
+  let jumps = 0;
+  for (const p of note(0, 5, vib(3, 150))) {
+    const n = sp.push(p.time, p.midi);
+    if (n) held.push(n);
+    const target = centreTarget(sp.current(), held, p.time, null);
+    if (target === null) continue;
+    const next = nextCentre(centre, target);
+    // The first swings settle the note's median (during "Hold a note…"); after that it holds.
+    if (centre !== null && next !== centre && p.time > 1) jumps++;
+    centre = next;
+  }
+  expect("slow wide wobble: centre holds still", jumps === 0, `${jumps} jumps`);
+}
+{
+  // Paused and dragged back: the note at the right edge.
+  const held: HeldNote[] = [{ from: 0, to: 2, midi: 55, verdict: null }, { from: 2.5, to: 4, midi: 59, verdict: null }];
+  expect("centre: a past note at the right edge", centreTarget(null, held, 1.5, 58) === 55);
+  expect("centre: between notes, the recent median", centreTarget(null, held, 2.2, 57) === 57);
+}
+
+// --- pausing mid-note keeps the note ---
+{
+  const sp = new NoteSplitter();
+  for (const p of note(0, 2, vib(6, 50))) sp.push(p.time, p.midi);
+  const n = sp.end();
+  expect("end: the note being sung is finished", n?.verdict?.kind === "vibrato", show(n?.verdict ?? null));
+  expect("end: nothing is being sung after", sp.current() === null);
+  expect("end: nothing to end twice", sp.end() === null);
+}
 
 // --- label text ---
 const N = (v: Verdict | null): HeldNote => ({ from: 0, to: 1, midi: 55, verdict: v });

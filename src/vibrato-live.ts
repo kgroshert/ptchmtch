@@ -113,6 +113,13 @@ export class NoteSplitter {
     return this.cur;
   }
 
+  /** Ends the note being sung now (at a pause), so it still gets its label. */
+  end(): HeldNote | null {
+    const done = this.finish();
+    this.lastVoiced = -Infinity;
+    return done;
+  }
+
   reset(): void {
     this.cur = null;
     this.lastVoiced = -Infinity;
@@ -180,6 +187,22 @@ export class VerdictHold {
     this.open = true;
     this.cand = null;
   }
+}
+
+/**
+ * What the strip centres on, for the note at time `right` (the strip's right edge): the note being
+ * sung (live), else the held note under the right edge (paused and dragged back), else `recent`
+ * (the median of the last 0.5 s at the edge). The whole note's median, so a slow, wide wobble,
+ * whose 0.5 s median swings by a third of its width, doesn't make the strip jump.
+ */
+export function centreTarget(current: { from: number; points: Point[] } | null, notes: HeldNote[], right: number, recent: number | null): number | null {
+  if (current && current.points.length && right >= current.from) return median(current.points.map((p) => p.midi));
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const n = notes[i];
+    if (n.from <= right && right <= n.to) return n.midi;
+    if (n.to < right) break;
+  }
+  return recent;
 }
 
 /** The strip's centre: stays until the running median is more than RECENTRE_SEMIS away, then jumps. */

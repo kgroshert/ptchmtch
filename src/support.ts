@@ -350,7 +350,7 @@ export class SupportTrainer {
   }
 
   private step(d: 1 | -1): void {
-    if (this.si) return;
+    if (this.si || this.vi) return;
     if (this.res) {
       if (!this.view.canStep(d)) return;
       this.view.step(d);

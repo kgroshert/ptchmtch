@@ -6,7 +6,7 @@
  */
 import { midiName, unsmoothed, type PitchSample } from "./pitch";
 import type { SupportHost } from "./support";
-import { liveVerdict, MEDIAN_SEC, nextCentre, NoteSplitter, VerdictHold, labelText, verdictText, type HeldNote, type Shown } from "./vibrato-live";
+import { centreTarget, liveVerdict, MEDIAN_SEC, nextCentre, NoteSplitter, VerdictHold, labelText, verdictText, type HeldNote, type Shown } from "./vibrato-live";
 
 /** Time scale: a 6-per-second vibrato shows as waves about 17 px apart. */
 const PX_PER_SEC = 100;
@@ -92,8 +92,9 @@ export class VibratoView {
       this.offset = 0;
     }
     if (p) {
-      // A note can't run across the pause.
-      this.splitter.reset();
+      // A note can't run across the pause: end it here, so it still gets its label.
+      const done = this.splitter.end();
+      if (done?.verdict) this.notes.push(done);
       this.setShown({ ...this.shown, dim: true, hold: false });
     }
     this.paused = p;
@@ -208,10 +209,9 @@ export class VibratoView {
     // The centre: the note at the right edge (live: the one being sung).
     const recent: number[] = [];
     for (let i = vis.length - 1; i >= 0 && vis[i].t >= right - MEDIAN_SEC; i--) if (vis[i].midi !== null) recent.push(vis[i].midi!);
-    if (recent.length) {
-      recent.sort((p, q) => p - q);
-      this.centre = nextCentre(this.centre, recent[Math.floor(recent.length / 2)]);
-    }
+    recent.sort((p, q) => p - q);
+    const target = centreTarget(this.paused ? null : this.splitter.current(), this.notes, right, recent.length ? recent[Math.floor(recent.length / 2)] : null);
+    if (target !== null) this.centre = nextCentre(this.centre, target);
     const centre = this.centre ?? 60;
     const top = LABEL_TOP;
     const h = ch - top - 6;
