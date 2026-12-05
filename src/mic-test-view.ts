@@ -71,6 +71,9 @@ export class MicTestView {
   private source: Source = "noise";
   private curves: MicCurve[] = [];
   private run: Run | null = null;
+  /** Bumped by stop(): a measurement still waiting for the microphone then doesn't start. */
+  private pending = 0;
+  private starting = false;
   private $ = <T extends HTMLElement = HTMLElement>(id: string) => this.root.querySelector<T>(`#${id}`)!;
 
   constructor(
@@ -85,6 +88,7 @@ export class MicTestView {
         this.refresh();
       });
     this.$("mtMeasure").addEventListener("click", () => {
+      if (this.starting) return;
       if (this.run) {
         this.abandon();
         this.status("Stopped.");
@@ -98,9 +102,11 @@ export class MicTestView {
     this.$("mtMic").textContent = mic ? `Testing: ${mic}` : "Testing: microphone off (Measure turns it on)";
     for (const b of this.root.querySelectorAll<HTMLButtonElement>("#mtSource button")) {
       b.classList.toggle("on", b.dataset.source === this.source);
-      b.disabled = !!this.run;
+      b.disabled = !!this.run || this.starting;
     }
-    this.$("mtMeasure").textContent = this.run ? "Stop" : "Measure";
+    const measure = this.$<HTMLButtonElement>("mtMeasure");
+    measure.textContent = this.run ? "Stop" : "Measure";
+    measure.disabled = this.starting;
     this.$("mtHint").textContent = HINTS[this.source];
     this.draw();
     this.legend();
@@ -108,6 +114,7 @@ export class MicTestView {
 
   /** Abandons a running measurement (the dialog closed), clearing its countdown. */
   stop(): void {
+    this.pending++;
     if (!this.run) return;
     this.abandon();
     this.status("");
@@ -132,12 +139,24 @@ export class MicTestView {
   private async measure(): Promise<void> {
     const source = this.source;
     this.host.stopPlayback();
-    if (!(await this.host.ensureMic())) {
+    const token = ++this.pending;
+    this.starting = true;
+    this.refresh();
+    let ok = false;
+    try {
+      ok = await this.host.ensureMic();
+    } finally {
+      this.starting = false;
+    }
+    if (token !== this.pending) {
+      this.refresh(); // Settings was closed meanwhile
+      return;
+    }
+    if (!ok) {
       this.status("Microphone unavailable.");
       this.refresh();
       return;
     }
-    if (this.run) return; // a second click while the mic was starting
     const mic = this.host.micName();
     if (!mic) {
       this.status("Microphone unavailable.");

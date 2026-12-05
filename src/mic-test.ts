@@ -45,12 +45,16 @@ export class Collector {
   private win = new Float64Array(WINDOW);
   private scratch: SpectrumScratch = { re: new Float64Array(WINDOW), im: new Float64Array(WINDOW), db: new Float64Array(WINDOW / 2 + 1) };
   private lastFrame: number | null = null;
+  private lastEnd: number | null = null;
 
   hopSec(sampleRate: number): number {
     return WINDOW / 2 / sampleRate;
   }
 
   push(buf: Float32Array, endTime: number, sampleRate: number): Frame | null {
+    // A late poll lost samples: start the window over rather than splice the gap into a frame.
+    if (this.lastEnd !== null && (endTime - this.lastEnd) * sampleRate > buf.length + 256) this.reset();
+    this.lastEnd = endTime;
     this.sig.push(buf, endTime, sampleRate);
     if (this.lastFrame !== null && endTime - this.lastFrame < this.hopSec(sampleRate) - 1e-9) return null;
     if (!this.sig.window(this.win)) return null;
@@ -64,6 +68,7 @@ export class Collector {
   reset(): void {
     this.sig.reset();
     this.lastFrame = null;
+    this.lastEnd = null;
   }
 }
 

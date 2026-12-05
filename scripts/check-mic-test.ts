@@ -49,6 +49,21 @@ function frames(signal: Float64Array, sr: number): Frame[] {
   expect("high sine outside voice band", f[5].voiceRms < 0.002, `${f[5].voiceRms}`);
 }
 
+// a late poll (samples lost) refills the window instead of splicing the gap into a frame
+{
+  const sr = 48000;
+  const x = sine(50, 0.1, 2 * sr, sr); // a period (960) longer than the alignment can shift
+  const c = new Collector();
+  const buf = new Float32Array(1024);
+  const highDb: number[] = [];
+  for (let end = 1024; end <= x.length; end += end === 24064 ? 3500 : 360) {
+    for (let i = 0; i < 1024; i++) buf[i] = x[end - 1024 + i];
+    const f = c.push(buf, end / sr, sr);
+    if (f) highDb.push(10 * Math.log10(f.power.slice(Math.round(8000 / f.binHz)).reduce((s, v) => s + v, 0)));
+  }
+  expect("gap doesn't splatter", Math.max(...highDb) < -100, `${Math.max(...highDb).toFixed(1)} dB above 8 kHz`);
+}
+
 // power, not dB
 {
   const a = new PowerAverage();

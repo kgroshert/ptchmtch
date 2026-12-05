@@ -640,9 +640,11 @@ function showLive(midi: number | null): void {
 
 /** Turns the microphone on if it isn't already; null if that failed. */
 async function ensureMic(): Promise<PitchTracker | null> {
-  if (!tracker?.active) await toggleMic();
+  // Callers that come in while the microphone is starting wait for that start instead of opening a second stream.
+  if (!tracker?.active) await (micStarting ??= toggleMic().finally(() => (micStarting = null)));
   return tracker?.active ? tracker : null;
 }
+let micStarting: Promise<void> | null = null;
 
 /** The microphone went away by itself (unplugged): show it as off. */
 function micGone(): void {
