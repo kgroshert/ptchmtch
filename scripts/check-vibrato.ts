@@ -160,6 +160,32 @@ expect("centre jumps", nextCentre(55, 55.6) === 55.6);
   expect("end: nothing to end twice", sp.end() === null);
 }
 
+// --- octave misreadings are folded back into the held note ---
+{
+  // A straight Ab3 (56) where the tracker reads Ab4 for 1.2 s and in short bursts.
+  const r = rng(7);
+  const sp = new NoteSplitter();
+  const held: HeldNote[] = [];
+  for (const p of note(0, 4, () => 56 + (r() - 0.5) * 0.08)) {
+    const up = (p.time > 1.4 && p.time < 2.6) || (p.time > 0.3 && p.time % 0.7 < 0.03);
+    const n = sp.push(p.time, sp.fold(p.time, up ? p.midi + 12 : p.midi));
+    if (n) held.push(n);
+  }
+  const last = sp.end();
+  if (last) held.push(last);
+  expect("octave readings: one note", held.length === 1, held.map((n) => n.midi.toFixed(1)).join(" "));
+  expect("octave readings: straight", held[0]?.verdict?.kind === "straight", show(held[0]?.verdict ?? null));
+  expect("octave readings: at Ab3", Math.abs((held[0]?.midi ?? 0) - 56) < 0.2, String(held[0]?.midi));
+}
+{
+  const sp = new NoteSplitter();
+  for (const p of note(0, 1, () => 56)) sp.push(p.time, sp.fold(p.time, p.midi));
+  expect("fold leaves a step to another note", sp.fold(1, 58) === 58 && sp.fold(1, 63) === 63);
+  expect("fold brings an octave back", Math.abs(sp.fold(1, 68.2) - 56.2) < 1e-9 && Math.abs(sp.fold(1, 43.9) - 55.9) < 1e-9);
+  expect("fold after a breath leaves it (a new note)", sp.fold(1.3, 68) === 68);
+  expect("fold with no note leaves it", new NoteSplitter().fold(0, 68) === 68);
+}
+
 // --- label text ---
 const N = (v: Verdict | null): HeldNote => ({ from: 0, to: 1, midi: 55, verdict: v });
 const cases: [Verdict, string][] = [

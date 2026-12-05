@@ -118,14 +118,16 @@ export class VibratoView {
     // The raw pitch: smoothing would flatten the vibrato. Flushed samples have no reading of their own.
     if (s.flushed) return;
     const r = unsmoothed(s);
-    const p: Point = { t: r.time, midi: r.midi };
+    // An octave misreading goes back into the note being held, on the strip and in the verdicts.
+    const midi = r.midi === null ? null : this.splitter.fold(r.time, r.midi);
+    const p: Point = { t: r.time, midi };
     if (this.gapNext) {
       p.gap = true;
       this.gapNext = false;
     }
     this.points.push(p);
     if (this.points.length > MAX_POINTS + 2000) this.points.splice(0, this.points.length - MAX_POINTS);
-    const done = this.splitter.push(r.time, r.midi);
+    const done = this.splitter.push(r.time, midi);
     if (done?.verdict) {
       this.notes.push(done);
       if (this.notes.length > 2000) this.notes.splice(0, this.notes.length - 1000);

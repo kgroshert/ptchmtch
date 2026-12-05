@@ -11,7 +11,7 @@ import { fillVoiceSelect, loadProfile, onProfileChange, voiceRange, type VoiceCh
 import { GlideExercise } from "./glide";
 import type { GlideSession, MessaSession } from "./history";
 import { MessaExercise } from "./messa";
-import type { PitchSample } from "./pitch";
+import { midiName, type PitchSample } from "./pitch";
 import { SirenView } from "./siren";
 import { VibratoView } from "./vibrato-view";
 import { ResonanceView, TAGS, VOWELS } from "./spectrogram";
@@ -61,7 +61,13 @@ export interface SupportPrefs {
   resOffset: number;
   /** Siren: the scrolling graph or the pitch circle. */
   sirenView: "graph" | "circle";
+  /** Vibrato: the note Hear plays as a pitch clue (MIDI), or null for the middle of the voice's range. */
+  viNote: number | null;
 }
+
+/** The notes Vibrato's clue can be set to: C2 to C6. */
+const VI_LOW = 36;
+const VI_HIGH = 84;
 
 /** What an exercise gets to draw with: the graph's lanes and scales. */
 export interface DrawView {
@@ -135,6 +141,7 @@ export class SupportTrainer {
     resTag: "none",
     resOffset: 0,
     sirenView: "graph",
+    viNote: null,
   };
   private phase: Phase = "idle";
   private timers: number[] = [];
@@ -174,6 +181,8 @@ export class SupportTrainer {
     if (!Number.isInteger(this.prefs.resOffset)) this.prefs.resOffset = 0;
     if (this.prefs.sirenView !== "circle") this.prefs.sirenView = "graph";
     if (this.prefs.interval !== 7) this.prefs.interval = 4;
+    const vn = this.prefs.viNote;
+    if (!Number.isInteger(vn) || vn! < VI_LOW || vn! > VI_HIGH) this.prefs.viNote = null;
     this.exercises = {
       messa: new MessaExercise(this.prefs, (s) => this.onSession(s), () => voiceRange(this.prefs.voice, this.profile)),
       glide: new GlideExercise(this.prefs, (s) => this.onGlideSession(s), () => voiceRange(this.prefs.voice, this.profile)),
@@ -219,7 +228,9 @@ export class SupportTrainer {
     // One button: Start, Stop while a round runs, Again once it has a result.
     this.$("mvStart").addEventListener("click", () => (this.phase === "idle" || this.phase === "result" ? this.round() : this.stop()));
     this.$("mvDone").addEventListener("click", () => this.finish());
-    this.$("mvHear").addEventListener("click", () => (this.si ? undefined : this.res ? this.hearResonance() : this.playNotes(this.ex.hearNotes())));
+    this.$("mvHear").addEventListener("click", () =>
+      this.si ? undefined : this.vi ? this.hearClue() : this.res ? this.hearResonance() : this.playNotes(this.ex.hearNotes()),
+    );
     document.addEventListener("keydown", (e) => {
       if (!this.isOpen || (e.target as HTMLElement).closest("select, button, input, textarea, dialog")) return;
       if (e.key === "Enter") {
@@ -278,6 +289,17 @@ export class SupportTrainer {
     this.draw();
   }
 
+  /** Vibrato: the clue note, as it stands or the middle of the voice's range. */
+  private get viNote(): number {
+    const r = voiceRange(this.prefs.voice, this.profile);
+    return this.prefs.viNote ?? Math.max(VI_LOW, Math.min(VI_HIGH, Math.round((r.low + r.high) / 2)));
+  }
+
+  /** Vibrato: one piano hit on the chosen note, a pitch to start from (not held). */
+  private hearClue(): void {
+    this.playNotes([{ midi: this.viNote, start: 0, dur: 1.2 }]);
+  }
+
   private hearResonance(): void {
     this.stopSound?.();
     this.stopSound = this.view.hear().stop;
@@ -299,6 +321,7 @@ export class SupportTrainer {
     this.page.classList.toggle("rs-mode", this.res);
     this.page.classList.toggle("si-mode", this.si);
     this.page.classList.toggle("vi-mode", this.vi);
+    this.$("mvHear").title = this.vi ? "Play the note once on the piano, as a pitch to start from" : "Play the note(s)";
     for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button")) b.classList.toggle("on", b.dataset.ex === this.prefs.exercise);
     for (const el of this.page.querySelectorAll<HTMLElement>("[data-for]")) el.hidden = el.dataset.for !== this.prefs.exercise;
     this.showNote();
@@ -350,7 +373,16 @@ export class SupportTrainer {
   }
 
   private step(d: 1 | -1): void {
-    if (this.si || this.vi) return;
+    if (this.si) return;
+    if (this.vi) {
+      const n = this.viNote + d;
+      if (n < VI_LOW || n > VI_HIGH) return;
+      this.prefs.viNote = n;
+      this.save();
+      this.showNote();
+      this.hearClue();
+      return;
+    }
     if (this.res) {
       if (!this.view.canStep(d)) return;
       this.view.step(d);
@@ -375,6 +407,12 @@ export class SupportTrainer {
   }
 
   private showNote(): void {
+    if (this.vi) {
+      this.$("mvNote").textContent = midiName(this.viNote);
+      this.$<HTMLButtonElement>("mvDown").disabled = this.viNote <= VI_LOW;
+      this.$<HTMLButtonElement>("mvUp").disabled = this.viNote >= VI_HIGH;
+      return;
+    }
     const src = this.res ? this.view : this.ex;
     this.$("mvNote").textContent = src.noteText();
     this.$<HTMLButtonElement>("mvDown").disabled = !src.canStep(-1);

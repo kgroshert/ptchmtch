@@ -1674,8 +1674,7 @@ dialog.detect {
 .support.vi-mode #mvResult,
 .support.vi-mode #mvDone,
 .support.vi-mode #mvStats,
-.support.vi-mode .mv-note,
-.support.vi-mode #mvHear {
+.support.vi-mode #mvVoiceLabel {
   display: none !important;
 }
 

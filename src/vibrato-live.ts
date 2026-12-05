@@ -24,6 +24,8 @@ export const NOTE_GAP_SEC = 0.15;
 export const SPLIT_SEMIS = 1;
 /** The strip re-centres when the running median is further than this (semitones) from the centre. */
 export const RECENTRE_SEMIS = 0.5;
+/** A reading this close (semitones) to an octave or two from the held note is a misreading of it. */
+export const OCTAVE_SLACK = 3;
 /** Window of the running median (s). */
 export const MEDIAN_SEC = 0.5;
 /** Shortest note that gets a label (s). */
@@ -106,6 +108,19 @@ export class NoteSplitter {
       this.cur = { from: rest[0].time, points: rest };
     }
     return done;
+  }
+
+  /**
+   * Folds an octave misreading back into the note being held: the tracker sometimes locks onto the
+   * second harmonic (or below the fundamental) for a while, and that is never part of a vibrato.
+   * A reading 12 or 24 semitones (± OCTAVE_SLACK) from the note's last 0.5 s goes back to it; any
+   * other move, or one after a dropout that ends the note, is left alone.
+   */
+  fold(t: number, midi: number): number {
+    if (!this.cur || t - this.lastVoiced > NOTE_GAP_SEC) return midi;
+    const ref = median(this.cur.points.filter((p) => p.time >= t - MEDIAN_SEC).map((p) => p.midi));
+    const k = Math.round((midi - ref) / 12);
+    return k !== 0 && Math.abs(k) <= 2 && Math.abs(midi - 12 * k - ref) <= OCTAVE_SLACK ? midi - 12 * k : midi;
   }
 
   /** The note being sung (null in a pause). */
