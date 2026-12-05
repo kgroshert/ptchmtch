@@ -1813,3 +1813,35 @@ dialog.detect {
   margin: 0;
   font-weight: 600;
 }
+
+/* Settings → Microphone test */
+.mic-test canvas {
+  width: 100%;
+  height: 220px;
+  display: block;
+}
+
+.mic-test .mt-status:empty {
+  display: none;
+}
+
+.mic-test ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.mic-test li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mt-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}

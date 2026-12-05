@@ -391,6 +391,46 @@ export class Player {
    * Plays notes (a MIDI number, or several for a chord) at times in seconds from now. Returns the
    * AudioContext time when the last one ends, and a function that silences them.
    */
+  /**
+   * Plays `samples` (mono, at the context's rate) once through the chosen output, fading in and out
+   * over `fade` seconds (Settings → Microphone test). `stop()` fades out from now; calling it again
+   * does nothing.
+   */
+  startNoise(samples: Float32Array, fade = 0.3): { stop(): void } {
+    void this.resume();
+    const ctx = this.ctx;
+    const buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+    buf.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    const t0 = ctx.currentTime;
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(1, t0 + fade);
+    src.connect(g).connect(this.out);
+    src.onended = () => {
+      src.disconnect();
+      g.disconnect();
+    };
+    src.start(t0);
+    let stopped = false;
+    return {
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        const t = ctx.currentTime;
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(g.gain.value, t);
+        g.gain.linearRampToValueAtTime(0, t + fade);
+        try {
+          src.stop(t + fade);
+        } catch {
+          // already ended
+        }
+      },
+    };
+  }
+
   playNotes(notes: { midi: number | number[]; start: number; dur: number }[], instrument: Instrument, vel = 0.2): { end: number; stop: () => void } {
     void this.resume();
     const bus = this.ctx.createGain();

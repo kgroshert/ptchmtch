@@ -228,6 +228,7 @@ When a result looks wrong, **Diagnose** (above the pitch graph) checks the last 
 - **Ignore 8va / 8vb marks**: plays and scores notes under octave marks as written, without the octave shift. Use it when a mark is only there for readability, or is a mistake in the score. History is unaffected.
 - **Latency correction**: lines up your pitch line with the notes. Use **Calibrate…** to measure it (see below), or adjust it by hand if your line always looks a little late or early. It is kept per microphone and output pair (EarPods in and out is one, a mixer in and out another), so switching setups doesn't need a new calibration.
 - **Microphone**: choose the input device. The list fills once the microphone has been on (browsers hide device names before that) and follows devices being plugged in or out.
+- **Microphone test**: compares your microphones, e.g. whether one carries the upper overtones at all (see below).
 - **Output**: where all sound plays (the score, Echo, Support, the calibration clicks), e.g. headphones on a USB mixer. Firefox only lists outputs the page may use: those of an allowed microphone, plus any you pick with **Choose another…**, which opens Firefox's own list. If a chosen output is gone, sound plays on the default output. Not shown where the browser can't choose (e.g. on iPhone).
 - **Playback sound**: the instrument for your part and for the other parts: piano (default), soft tone, organ, strings, or a choir singing "aah". Piano and choir are recorded (see Credits); the others are synthesised in the browser. The trainer's **Play note** and the starting note use your part's sound (the soft tone instead of piano, since a piano note dies away).
 - **Pitch detection → Change…**: choose how pitch is detected (see below), and the **Smoothing**: Off, 0.1, 0.2 (default) or 0.4 s. Smoothing averages your pitch over that long, like a tuner's needle, so a held note reads as steady as on a tuner; everything uses the smoothed pitch, including the scoring. The average starts over when the pitch steps more than 90 cents between two readings (a new note or a register break), so note changes stay sharp, and a note's line still reaches its last moment before a breath. Only the voice setup measures your range from the unsmoothed pitch.
@@ -262,6 +263,15 @@ Between a note being played and your voice reaching the app there are several de
 4. It shows the result and how consistent you were. **Apply** sets the latency correction.
 
 Calibrate again whenever you change headphones or microphone.
+
+### Microphone test
+
+Settings → **Microphone test** shows how each microphone hears the frequencies from 40 Hz to 20 kHz, so you can see whether it carries your overtones. Choose a microphone in Settings, press **Measure**, then switch to the next microphone and measure again: every microphone's curve is kept under its name (measuring again replaces it) and drawn together, each in its own colour, with the date and an × to delete it.
+
+- **Test noise** plays pink noise (equal energy per octave) through the output for 6 seconds and averages seconds 1–6. It shows what a microphone *can* carry, whatever your voice does. Use speakers, not headphones, and put each microphone at the same spot: the speaker and the room colour every curve the same way, so the differences between the curves are real. If the output is the microphone's own device (a USB mixer or a headset, in and out), the test refuses: the noise could loop back inside the device without ever passing through the microphone. Choose the computer's speakers as the output for the test.
+- **Your voice** records 10 seconds of singing (a held note or a phrase). Only sound above the microphone's threshold counts, so pauses and breaths don't pull the curve down. It shows whether *your* overtones come through.
+
+Before each measurement the test listens to 1 second of quiet: that's the dashed line in the microphone's colour, its noise floor. **Where a curve sinks into its dashed floor, that microphone carries nothing.** Each curve is shifted so its average between 500 Hz and 2 kHz is 0 dB, so microphones with very different input levels line up and differ only in shape. Curves are smoothed in 1/6-octave bands (a voice's single overtones blur into one line), and the band at 2–4 kHz (the singer's formant) is shaded. If the microphone changes during a measurement, nothing is saved.
 
 ## How it works
 

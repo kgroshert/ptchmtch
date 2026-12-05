@@ -54,6 +54,7 @@ import { EXERCISES, KEYS, generateExercise, type ExerciseId } from "./exercises"
 import { loadProfile, rangeText, voiceRange } from "./voice";
 import { GATE_MAX_DB, noiseGate } from "./voice-analysis";
 import { VoiceSetup } from "./voice-setup";
+import { MicTestView } from "./mic-test-view";
 import { EchoTrainer } from "./echo";
 import { SupportTrainer } from "./support";
 
@@ -168,6 +169,8 @@ score.setIgnoreOctaveShifts(prefs.ignoreOctaveShifts);
 const roll = new PitchRoll($<HTMLCanvasElement>("roll"), $("tip"));
 let player: Player | null = null;
 let tracker: PitchTracker | null = null;
+/** Settings → Microphone test (created once the Settings dialog is bound). */
+let micTest: MicTestView | null = null;
 const trainer = new PitchTrainer($<HTMLDialogElement>("trainer"));
 let stopTone: (() => void) | null = null;
 let trainerEvent: NoteEvent | null = null;
@@ -268,6 +271,7 @@ function showDeviceCal(): void {
   showMicGate();
   showLatency();
   $<HTMLInputElement>("latency").value = String(currentLatencyMs());
+  micTest?.refresh();
 }
 
 /** Seconds between a note being scheduled and the singer's matching sound reaching the analyser. */
@@ -1673,6 +1677,21 @@ function bindControls(): void {
     showLatency();
     void listDevices();
     dlg.showModal();
+    micTest?.refresh();
+  });
+  micTest = new MicTestView($("micTest"), {
+    ensureMic: async () => !!(await ensureMic()),
+    micName,
+    outName,
+    gate: currentGate,
+    sampleRate: () => getPlayer().ctx.sampleRate,
+    bufferListeners,
+    startNoise: (samples) => getPlayer().startNoise(samples),
+    stopPlayback: () => stop(),
+  });
+  dlg.addEventListener("close", () => micTest?.stop());
+  window.addEventListener("resize", () => {
+    if (dlg.open) micTest?.refresh();
   });
   const tol = $<HTMLSelectElement>("tolerance");
   tol.value = String(prefs.toleranceCents);
