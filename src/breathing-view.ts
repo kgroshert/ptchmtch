@@ -42,6 +42,7 @@ const TEXT: Record<BreathId, { sub: string; how: string; avoid: string; warn?: s
 export class BreathingView {
   private s: BreathSettings;
   private run: BreathRun | null = null;
+  private wobbled = false;
   private timer = 0;
   private raf = 0;
   private wake: WakeLockSentinel | null = null;
@@ -49,7 +50,7 @@ export class BreathingView {
 
   constructor(
     private root: HTMLElement,
-    private host: Pick<SupportHost, "breathCue">,
+    private host: Pick<SupportHost, "breathCue" | "stopBreathCues">,
   ) {
     let saved: unknown = null;
     try {
@@ -86,6 +87,8 @@ export class BreathingView {
       this.s.ceiling = c;
       this.save();
       this.$<HTMLButtonElement>("brWobble").disabled = true;
+      this.wobbled = true;
+      this.$("brStart").focus({ preventScroll: true }); // a disabled button loses the keyboard
       this.showCeiling(`Staying at ${c}`);
     });
     // The browser drops the screen lock when the page is hidden.
@@ -104,10 +107,12 @@ export class BreathingView {
   stop(): void {
     if (!this.run) return;
     this.end();
+    this.host.stopBreathCues();
     this.show();
   }
 
   private start(): void {
+    this.wobbled = false;
     this.run = new BreathRun({ ...this.s }, performance.now() / 1000);
     this.show();
     this.timer = window.setInterval(() => this.step(), 25);
@@ -182,7 +187,7 @@ export class BreathingView {
     for (const el of this.root.querySelectorAll<HTMLElement>("[data-br-for]")) el.hidden = !el.dataset.brFor!.split(" ").includes(this.s.id);
     for (const sel of this.root.querySelectorAll<HTMLSelectElement>("select[data-set]")) sel.disabled = on;
     this.$("brStart").textContent = on ? "Stop" : "Start";
-    this.$<HTMLButtonElement>("brWobble").disabled = !on;
+    this.$<HTMLButtonElement>("brWobble").disabled = true; // until the first breath (see draw)
     this.showCeiling();
     this.$("brHow").textContent = t.how;
     this.$("brAvoid").textContent = t.avoid;
@@ -202,6 +207,7 @@ export class BreathingView {
       if (el.textContent !== text) el.textContent = text;
     };
     this.$("brStage").dataset.kind = v.kind;
+    this.$<HTMLButtonElement>("brWobble").disabled = this.wobbled || v.kind === "ready";
     set("brLabel", v.label);
     set("brBig", v.big);
     set("brInfo", v.info);

@@ -35,6 +35,8 @@ export interface SupportHost {
   play(notes: { midi: number | number[]; start: number; dur: number }[], sound: Instrument): { end: number; stop: () => void };
   /** Breathing: plays a phase or count sound `inSec` seconds from now. */
   breathCue(kind: Cue["kind"], inSec: number): void;
+  /** Breathing: silences its sounds at once, also those due in a moment. */
+  stopBreathCues(): void;
   ensureMic(): Promise<boolean>;
   toleranceCents(): number;
   /** The pitch tracker's gate (RMS); below it there is no pitch on purpose. */
@@ -242,7 +244,7 @@ export class SupportTrainer {
       if (this.br) {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        this.breathing.toggle();
+        if (!e.repeat) this.breathing.toggle();
         return;
       }
       if (e.key === "Enter") {
@@ -376,6 +378,11 @@ export class SupportTrainer {
     this.vibrato.deactivate();
     this.breathing.stop();
     this.page.hidden = true;
+  }
+
+  /** Stops a running breathing exercise: Settings opens, where its sounds would spoil the measurements. */
+  stopBreathing(): void {
+    this.breathing.stop();
   }
 
   /** Stops a running round (as Stop does), e.g. before the voice setup takes the microphone. */

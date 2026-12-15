@@ -1088,6 +1088,7 @@ const support = new SupportTrainer($("support"), {
   ctxTime: () => getPlayer().ctx.currentTime,
   play: (notes, sound) => getPlayer().playNotes(notes, sound),
   breathCue: (kind, inSec) => getPlayer().breathCue(kind, inSec),
+  stopBreathCues: () => player?.stopBreathCues(),
   ensureMic: async () => !!(await ensureMic()),
   toleranceCents: () => settings().toleranceCents,
   pitchGate: () => currentGate(),
@@ -1677,6 +1678,7 @@ function bindControls(): void {
   }
   const dlg = $<HTMLDialogElement>("settings");
   $("settingsBtn").addEventListener("click", () => {
+    support.stopBreathing();
     showLatency();
     void listDevices();
     dlg.showModal();

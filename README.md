@@ -23,7 +23,7 @@ The summary shows the range you sang and the one exercises use: two semitones in
 
 ## Using it
 
-The menu bar has three pages, **Score** (singing from a score: everything below), **Audiation** (the Echo trainer, with its Syllables and Chords modes) and **Support** (messa di voce, glides and the resonance strip), plus **History** and **Settings**, which open over any page, and the **Microphone** toggle with a live level and pitch. The app reopens on the page you used last. History opens on the tab that fits the page: Echo, Syllables or Chords on Audiation, Messa di voce or Glides on Support (whichever exercise is open), the current score's run-throughs on Score.
+The menu bar has three pages, **Score** (singing from a score: everything below), **Audiation** (the Echo trainer, with its Syllables and Chords modes) and **Support** (messa di voce, glides, resonance, siren, vibrato and breathing), plus **History** and **Settings**, which open over any page, and the **Microphone** toggle with a live level and pitch. The app reopens on the page you used last. History opens on the tab that fits the page: Echo, Syllables or Chords on Audiation, Messa di voce or Glides on Support (whichever exercise is open), the current score's run-throughs on Score.
 
 - **Open score…** (or drag a file onto the score area) loads `.musicxml`, `.xml` or compressed `.mxl`. **Practice scores ▾** generates an exercise in any key, written out for soprano, alto, tenor, baritone (A2–E4, between tenor and bass) and bass (each in the comfortable middle of its range) plus piano, and a **My voice** part in your own range once you have set it up (see [Voice setup](#voice-setup)). Choose your voice under **Your part**; the app remembers it for the next exercise:
   - *Scales*: major, natural minor, harmonic minor and chromatic, one octave up, a half rest, and back down.
@@ -161,7 +161,7 @@ A note within ±15¢ is straight; a regular swing at 4.8–7.5 per second and up
 
 ### Breathing (Support)
 
-Five breathing exercises as guided timers; the microphone isn't used. The circle fills as you breathe in and empties as you breathe out, with the count in the middle. Every count ticks softly and every change has its own tone (high: in, middle: hold, low: out, lower: rest), so you can follow with closed eyes; **Sound** turns that off. **Start** (or Enter) counts down 3 seconds; Stop, or leaving the page or the exercise, ends it. The screen stays on meanwhile where the browser allows it.
+Five breathing exercises as guided timers; the microphone isn't used. The circle fills as you breathe in and empties as you breathe out, with the count in the middle. Counts tick softly (rests and the straw timer are silent) and every change has its own tone (high: in, middle: hold, low: out, lower: rest), so you can follow with closed eyes; **Sound** turns that off. **Start** (or Enter) counts down 3 seconds; Stop, or leaving the page or the exercise, ends it. Opening Settings ends it too, so its sounds can't disturb a calibration. The screen stays on meanwhile where the browser allows it; keep the tab in view, since browsers slow down hidden tabs and the ticks then drop out.
 
 - **Slow hiss**: in for 4 counts, then a steady "sss" for the chosen time (15 s), rest; 3 rounds.
 - **Straw**: one timer (2 min) for humming through a straw or a lip trill.

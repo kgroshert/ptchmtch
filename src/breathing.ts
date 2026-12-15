@@ -115,9 +115,9 @@ function* steps(s: BreathSettings, ctl: Control): Generator<Step> {
     for (let r = 1; spent < s.farMin * 60 - 1e-6; r++) {
       const planned = s.farStart + r - 1;
       for (const kind of ["in", "hold", "out"] as const) {
-        const n = Math.min(planned, ctl.cap);
-        yield { kind, n, unit: b, round: r };
-        spent += n * b;
+        const step: Step = { kind, n: Math.min(planned, ctl.cap), unit: b, round: r };
+        yield step;
+        spent += step.n * b; // a wobble may have shortened it since
       }
     }
   } else {
@@ -180,7 +180,7 @@ export class BreathRun {
   private pull(start: number): void {
     const n = this.gen.next();
     if (n.done) this.finishedAt = start;
-    else this.queue.push({ ...n.value, start });
+    else this.queue.push(Object.assign(n.value, { start }));
     this.given = 0;
   }
 

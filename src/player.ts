@@ -104,6 +104,8 @@ export class Player {
   private elementRoute: { node: MediaStreamAudioDestinationNode; el: SinkAudio } | null = null;
   private outputId = "";
   private bus: GainNode | null = null;
+  /** The breathing exercises' sounds, so Stop can silence them together. */
+  private breathOut: GainNode | null = null;
   private trackGains = new Map<string, GainNode>();
   private timer = 0;
   private items: Scheduled[] = [];
@@ -671,6 +673,11 @@ export class Player {
    */
   breathCue(kind: "tick" | "ready" | "in" | "hold" | "out" | "rest" | "free" | "done", inSec: number): void {
     void this.resume();
+    if (!this.breathOut) {
+      this.breathOut = this.ctx.createGain();
+      this.breathOut.connect(this.out);
+    }
+    const out = this.breathOut;
     const tone = (hz: number, after: number, dur: number, vel: number) => {
       const at = this.ctx.currentTime + inSec + after;
       const osc = this.ctx.createOscillator();
@@ -679,7 +686,7 @@ export class Player {
       g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(vel, at + 0.008);
       g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-      osc.connect(g).connect(this.out);
+      osc.connect(g).connect(out);
       osc.start(at);
       osc.stop(at + dur + 0.02);
       osc.onended = () => g.disconnect();
@@ -690,6 +697,15 @@ export class Player {
     else if (kind === "out" || kind === "free") tone(392, 0, 0.3, 0.25);
     else if (kind === "rest") tone(262, 0, 0.5, 0.25);
     else [392, 523, 659].forEach((hz, i) => tone(hz, i * 0.15, 0.5, 0.2));
+  }
+
+  /** Silences the breathing sounds, also those scheduled for a moment from now. */
+  stopBreathCues(): void {
+    const g = this.breathOut;
+    if (!g) return;
+    this.breathOut = null; // the next cue gets a new one
+    g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+    window.setTimeout(() => g.disconnect(), 100);
   }
 
   private click(at: number, accent: boolean): void {

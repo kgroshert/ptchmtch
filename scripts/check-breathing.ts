@@ -63,6 +63,12 @@ eq("farinelli adds a count per round and finishes the round", play(set({ id: "fa
   expect("no wobble during the lead-in", new BreathRun(set({ id: "farinelli" }), 0).wobble(1) === null);
 }
 
+{
+  // a late press shortens the queued round; the time spent must count its real length
+  const p = play(set({ id: "farinelli", farStart: 3, farMin: 2, beat: 1.2 }), { wobbleAt: 3 + 10.7 });
+  expect("late press: the full time is used", p.end >= 3 + 120 - 0.1, `${p.end}`);
+}
+
 // counts and what's shown
 {
   const run = new BreathRun(set({ id: "counted" }), 0);
