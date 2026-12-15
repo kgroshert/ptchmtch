@@ -159,6 +159,18 @@ A note within ±15¢ is straight; a regular swing at 4.8–7.5 per second and up
 - **Pause** freezes the strip; drag it to look back. Nothing is saved.
 - **pYIN** smooths the pitch with its own model, which can hide a vibrato; the page says so when it's selected. MPM or YIN show it best.
 
+### Breathing (Support)
+
+Five breathing exercises as guided timers; the microphone isn't used. The circle fills as you breathe in and empties as you breathe out, with the count in the middle. Every count ticks softly and every change has its own tone (high: in, middle: hold, low: out, lower: rest), so you can follow with closed eyes; **Sound** turns that off. **Start** (or Enter) counts down 3 seconds; Stop, or leaving the page or the exercise, ends it. The screen stays on meanwhile where the browser allows it.
+
+- **Slow hiss**: in for 4 counts, then a steady "sss" for the chosen time (15 s), rest; 3 rounds.
+- **Straw**: one timer (2 min) for humming through a straw or a lip trill.
+- **Counted breath**: in for 4 counts, out for 8, 12 or 16, rest; 5 rounds.
+- **Farinelli**: in, hold and out for the same count, starting at 4, one count more each round, for 3 minutes. Press **It wobbles** when it does: the count stays there to the end and is remembered as *Last ceiling*. Skip the hold if you are pregnant or have blood-pressure concerns, and do Counted breath instead.
+- **Catch breaths**: a low breath in, then 8 counts of hiss and a one-count breath in turn, for 2 minutes.
+
+**Count** sets how long one count lasts (0.8–1.5 s); hiss times and rests are in seconds. Exercises set by time finish the breath you are in, so they can run a little longer. The settings are remembered; nothing goes into History.
+
 ### Pitch trainer
 
 Double-click a note in the score (any part) or in the pitch graph to practise that one note. The trainer opens across the full window and shows:

@@ -8,6 +8,8 @@
  * floor), so it compares between rounds only at the same distance from the microphone.
  */
 import { fillVoiceSelect, loadProfile, onProfileChange, voiceRange, type VoiceChoice } from "./voice";
+import type { Cue } from "./breathing";
+import { BreathingView } from "./breathing-view";
 import { GlideExercise } from "./glide";
 import type { GlideSession, MessaSession } from "./history";
 import { MessaExercise } from "./messa";
@@ -19,8 +21,8 @@ import type { Instrument } from "./player";
 import { median, smoothDb, VOICE_DB, type SupportFrame } from "./support-analysis";
 
 export type ExerciseId = "messa" | "glide";
-/** What the Support page shows: a round exercise, or a live strip (Resonance, Siren, Vibrato). */
-export type SupportMode = ExerciseId | "resonance" | "siren" | "vibrato";
+/** What the Support page shows: a round exercise, a live strip (Resonance, Siren, Vibrato), or the breathing timers. */
+export type SupportMode = ExerciseId | "resonance" | "siren" | "vibrato" | "breathing";
 export type Phase = "idle" | "ref" | "ready" | "sing" | "result";
 export interface Note {
   midi: number;
@@ -31,6 +33,8 @@ export interface Note {
 export interface SupportHost {
   ctxTime(): number;
   play(notes: { midi: number | number[]; start: number; dur: number }[], sound: Instrument): { end: number; stop: () => void };
+  /** Breathing: plays a phase or count sound `inSec` seconds from now. */
+  breathCue(kind: Cue["kind"], inSec: number): void;
   ensureMic(): Promise<boolean>;
   toleranceCents(): number;
   /** The pitch tracker's gate (RMS); below it there is no pitch on purpose. */
@@ -159,6 +163,7 @@ export class SupportTrainer {
   private siren: SirenView;
   /** The Vibrato strip (public for checks in development). */
   readonly vibrato: VibratoView;
+  private breathing: BreathingView;
   /** The measured voice as of the last round's start: a new one waits until no round runs. */
   private profile = loadProfile();
   private voicePending: boolean | null = null;
@@ -175,7 +180,7 @@ export class SupportTrainer {
     } catch {
       /* defaults */
     }
-    if (!["glide", "resonance", "siren", "vibrato"].includes(this.prefs.exercise)) this.prefs.exercise = "messa";
+    if (!["glide", "resonance", "siren", "vibrato", "breathing"].includes(this.prefs.exercise)) this.prefs.exercise = "messa";
     if (!(VOWELS as readonly string[]).includes(this.prefs.resVowel)) this.prefs.resVowel = "a";
     if (!(TAGS as readonly string[]).includes(this.prefs.resTag)) this.prefs.resTag = "none";
     if (!Number.isInteger(this.prefs.resOffset)) this.prefs.resOffset = 0;
@@ -191,6 +196,7 @@ export class SupportTrainer {
     this.view = new ResonanceView(this.page, host, this.prefs, () => voiceRange(this.prefs.voice, this.profile), () => this.save());
     this.siren = new SirenView(this.page, host, () => voiceRange(this.prefs.voice, this.profile), this.prefs, () => this.save());
     this.vibrato = new VibratoView(this.page, host);
+    this.breathing = new BreathingView(this.page, host);
     const voiceSel = this.$<HTMLSelectElement>("mvVoice");
     fillVoiceSelect(voiceSel, this.prefs.voice);
     onProfileChange((adopt) => {
@@ -221,7 +227,7 @@ export class SupportTrainer {
     for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button"))
       b.addEventListener("click", () => {
         const id = b.dataset.ex;
-        this.switchTo(id === "glide" || id === "resonance" || id === "siren" || id === "vibrato" ? id : "messa");
+        this.switchTo(id === "glide" || id === "resonance" || id === "siren" || id === "vibrato" || id === "breathing" ? id : "messa");
       });
     this.$("mvDown").addEventListener("click", () => this.step(-1));
     this.$("mvUp").addEventListener("click", () => this.step(1));
@@ -233,6 +239,12 @@ export class SupportTrainer {
     );
     document.addEventListener("keydown", (e) => {
       if (!this.isOpen || (e.target as HTMLElement).closest("select, button, input, textarea, dialog")) return;
+      if (this.br) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        this.breathing.toggle();
+        return;
+      }
       if (e.key === "Enter") {
         if (this.live) return;
         e.preventDefault();
@@ -263,9 +275,14 @@ export class SupportTrainer {
     return this.prefs.exercise === "vibrato";
   }
 
-  /** A live strip is showing, so the round machinery stays idle. */
+  /** Breathing (the timers, no microphone) is showing. */
+  private get br(): boolean {
+    return this.prefs.exercise === "breathing";
+  }
+
+  /** A live strip or the breathing timers are showing, so the round machinery stays idle. */
   private get live(): boolean {
-    return this.res || this.si || this.vi;
+    return this.res || this.si || this.vi || this.br;
   }
 
   /** Switches exercise: ends the running round and session first; leaving Resonance clears its strip. */
@@ -277,6 +294,7 @@ export class SupportTrainer {
     if (this.res) this.view.deactivate();
     if (this.si) this.siren.deactivate();
     if (this.vi) this.vibrato.deactivate();
+    this.breathing.stop();
     this.prefs.exercise = id;
     this.save();
     if (id === "messa" || id === "glide") this.ex = this.exercises[id];
@@ -307,8 +325,10 @@ export class SupportTrainer {
 
   private showExercise(): void {
     const glide = !this.live && this.ex.id === "glide";
-    this.$("mvTitle").textContent = this.vi ? "Vibrato" : this.si ? "Siren" : this.res ? "Resonance" : glide ? "Glide" : "Messa di voce";
-    this.$("mvSub").textContent = this.vi
+    this.$("mvTitle").textContent = this.br ? "Breathing" : this.vi ? "Vibrato" : this.si ? "Siren" : this.res ? "Resonance" : glide ? "Glide" : "Messa di voce";
+    this.$("mvSub").textContent = this.br
+      ? "Guided timers for breath control: follow the circle and the sounds"
+      : this.vi
       ? "Hold notes and see whether they're straight, a vibrato or a wobble"
       : this.si
       ? "Slide through your range and watch the line: look for gaps and cracks"
@@ -321,6 +341,7 @@ export class SupportTrainer {
     this.page.classList.toggle("rs-mode", this.res);
     this.page.classList.toggle("si-mode", this.si);
     this.page.classList.toggle("vi-mode", this.vi);
+    this.page.classList.toggle("br-mode", this.br);
     this.$("mvHear").title = this.vi ? "Play the note once on the piano, as a pitch to start from" : "Play the note(s)";
     for (const b of this.page.querySelectorAll<HTMLButtonElement>("#mvExercise button")) b.classList.toggle("on", b.dataset.ex === this.prefs.exercise);
     for (const el of this.page.querySelectorAll<HTMLElement>("[data-for]")) el.hidden = el.dataset.for !== this.prefs.exercise;
@@ -353,11 +374,13 @@ export class SupportTrainer {
     this.view.deactivate();
     this.siren.deactivate();
     this.vibrato.deactivate();
+    this.breathing.stop();
     this.page.hidden = true;
   }
 
   /** Stops a running round (as Stop does), e.g. before the voice setup takes the microphone. */
   halt(): void {
+    this.breathing.stop();
     if (this.phase !== "idle" && this.phase !== "result") this.stop();
   }
 
@@ -466,6 +489,7 @@ export class SupportTrainer {
   }
 
   push(s: PitchSample): void {
+    if (this.br) return;
     if (this.vi) {
       this.vibrato.push(s);
       return;

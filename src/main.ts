@@ -1087,6 +1087,7 @@ echo.onSession = (s, mode) => addRow(mode === "syllables" ? SYL_KEY : mode === "
 const support = new SupportTrainer($("support"), {
   ctxTime: () => getPlayer().ctx.currentTime,
   play: (notes, sound) => getPlayer().playNotes(notes, sound),
+  breathCue: (kind, inSec) => getPlayer().breathCue(kind, inSec),
   ensureMic: async () => !!(await ensureMic()),
   toleranceCents: () => settings().toleranceCents,
   pitchGate: () => currentGate(),

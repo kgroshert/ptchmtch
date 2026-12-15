@@ -665,6 +665,33 @@ export class Player {
     });
   }
 
+  /**
+   * Breathing exercises: a sound `inSec` seconds from now through the chosen output. A soft tick on
+   * a count; a longer tone when a phase starts: high for in, middle for hold, low for out.
+   */
+  breathCue(kind: "tick" | "ready" | "in" | "hold" | "out" | "rest" | "free" | "done", inSec: number): void {
+    void this.resume();
+    const tone = (hz: number, after: number, dur: number, vel: number) => {
+      const at = this.ctx.currentTime + inSec + after;
+      const osc = this.ctx.createOscillator();
+      osc.frequency.value = hz;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(vel, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      osc.connect(g).connect(this.out);
+      osc.start(at);
+      osc.stop(at + dur + 0.02);
+      osc.onended = () => g.disconnect();
+    };
+    if (kind === "tick" || kind === "ready") tone(1000, 0, 0.05, 0.08);
+    else if (kind === "in") tone(784, 0, 0.3, 0.2);
+    else if (kind === "hold") tone(587, 0, 0.3, 0.2);
+    else if (kind === "out" || kind === "free") tone(392, 0, 0.3, 0.25);
+    else if (kind === "rest") tone(262, 0, 0.5, 0.25);
+    else [392, 523, 659].forEach((hz, i) => tone(hz, i * 0.15, 0.5, 0.2));
+  }
+
   private click(at: number, accent: boolean): void {
     if (!this.bus) return;
     const osc = this.ctx.createOscillator();

@@ -174,6 +174,7 @@
             <button data-ex="resonance" title="See your overtones: sing a note one way, then another, and compare">Resonance</button>
             <button data-ex="siren" title="Slide through your range and watch the line: look for gaps and cracks">Siren</button>
             <button data-ex="vibrato" title="Hold notes and see whether they're straight, a vibrato or a wobble">Vibrato</button>
+            <button data-ex="breathing" title="Timers for hissing, straw, counted breath, Farinelli and catch breaths">Breathing</button>
           </div>
           <button id="mvHear" class="btn ghost" title="Play the note(s)">Hear</button>
           <button id="mvStart" class="btn primary" title="Start, stop, or go again (Enter)">Start</button>
@@ -196,6 +197,27 @@
           <span data-for="siren" class="seg" id="siView" role="group" aria-label="Siren view"><button data-v="graph" type="button" title="Your pitch over time: see gaps and cracks">Graph</button><button data-v="circle" type="button" title="The note you are passing through">Circle</button></span>
           <button data-for="siren" id="siPause" class="btn ghost small" type="button">Pause</button>
           <button data-for="vibrato" id="viPause" class="btn ghost small" type="button">Pause</button>
+          <div data-for="breathing" class="br-settings">
+            <div class="seg" id="brExercise" role="group" aria-label="Breathing exercise">
+              <button data-br="hiss" type="button">Slow hiss</button>
+              <button data-br="straw" type="button">Straw</button>
+              <button data-br="counted" type="button">Counted breath</button>
+              <button data-br="farinelli" type="button">Farinelli</button>
+              <button data-br="catch" type="button">Catch breaths</button>
+            </div>
+            <label data-br-for="hiss" title="How long each hiss lasts">Hiss <select data-set="hissSec" data-unit=" s"></select></label>
+            <label data-br-for="hiss">Rounds <select data-set="hissRounds"></select></label>
+            <label data-br-for="hiss" title="Pause between rounds">Rest <select data-set="hissRest" data-unit=" s"></select></label>
+            <label data-br-for="straw">Time <select data-set="strawMin" data-unit=" min"></select></label>
+            <label data-br-for="counted" title="Counts to breathe out">Exhale <select data-set="countedOut"></select></label>
+            <label data-br-for="counted">Rounds <select data-set="countedRounds"></select></label>
+            <label data-br-for="counted" title="Pause between rounds">Rest <select data-set="countedRest" data-unit=" s"></select></label>
+            <label data-br-for="farinelli" title="The first round's count for in, hold and out">Start at <select data-set="farStart"></select></label>
+            <label data-br-for="farinelli">Time <select data-set="farMin" data-unit=" min"></select></label>
+            <label data-br-for="catch">Time <select data-set="catchMin" data-unit=" min"></select></label>
+            <label data-br-for="hiss counted farinelli catch" title="How long one count lasts">Count <select data-set="beat" data-unit=" s"></select></label>
+            <label title="A tick on every count and a tone on every change"><input id="brSound" type="checkbox" /> Sound</label>
+          </div>
         </div>
         <div id="mvStage" class="echo-stage mv-stage" tabindex="-1">
           <div id="mvPhase" class="echo-phase"></div>
@@ -222,6 +244,19 @@
             <p class="muted rs-hint">Hold a note and let it swing, or keep it straight. Straight and vibrato are what you want; a wobble is too slow (under 4.8 swings a second), too wide (over ±110¢), too fast (over 7.5 a second) or uneven. A good vibrato swings about 5–7 times a second.</p>
             <p id="viPyin" class="muted rs-hint" hidden>pYIN smooths the pitch, which can hide vibrato: MPM or YIN show it best (Settings → Pitch detection).</p>
           </div>
+          <div data-for="breathing" id="brStage" class="br-stage">
+            <div id="brLabel" class="br-label"></div>
+            <div class="br-circle"><div id="brLung" class="br-lung"></div><div id="brBig" class="br-big"></div></div>
+            <div id="brInfo" class="muted br-info"></div>
+            <div class="br-buttons">
+              <button id="brStart" class="btn primary" type="button" title="Start or stop (Enter)">Start</button>
+              <button id="brWobble" data-br-for="farinelli" class="btn" type="button" title="Stop adding counts: stay at this one">It wobbles</button>
+            </div>
+            <div id="brCeiling" data-br-for="farinelli" class="muted br-info"></div>
+            <p id="brHow" class="rs-hint"></p>
+            <p class="muted rs-hint"><b>Avoid:</b> <span id="brAvoid"></span></p>
+            <p id="brWarn" class="rs-hint br-warn" hidden></p>
+          </div>
           <p data-for="siren" class="muted rs-hint">Sing a siren on a hum, an 'ng' or a lip trill, low to high and back. Gaps mean the pitch dropped out; red ticks mean it jumped.</p>
           <button id="mvDone" class="btn" hidden>Done</button>
           <div id="mvResult" class="echo-result" hidden>
@@ -243,6 +278,7 @@
           way, change the Tag, sing it another way, and compare the two: a ringing, carrying voice is bright between the dashed
           lines (2–4 kHz). The ticks on the left mark where this note's overtones belong. Pause freezes the strip; drag it to
           look back.</span>
+          <span data-for="breathing">Stand with feet hip-width, knees soft, ribs lifted, shoulders relaxed and chin level. Think low and wide, not “deep”. Breathe through the nose, except for the quick catch breaths.</span>
           <span data-for="siren">Time runs from right to left, pitch goes up. Pause freezes the strip; drag it to look back.</span>
         </p>
       </div>
